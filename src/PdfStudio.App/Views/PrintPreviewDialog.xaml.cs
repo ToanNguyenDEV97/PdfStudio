@@ -396,6 +396,6 @@ public partial class PrintPreviewDialog : Window
     {
         public PrintQueue Queue { get; } = queue;
         public bool IsDefault { get; } = isDefault;
-        public string DisplayName => isDefault ? $"{queue.FullName} (Mặc định)" : queue.FullName;
+        public string DisplayName => IsDefault ? $"{Queue.FullName} (Mặc định)" : Queue.FullName;
     }
 }
