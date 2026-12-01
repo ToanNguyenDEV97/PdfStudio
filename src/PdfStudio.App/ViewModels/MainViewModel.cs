@@ -56,6 +56,28 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsInkTool))]
     private ViewerToolMode _activeTool = ViewerToolMode.SelectText;
 
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string _busyMessage = "Đang xử lý...";
+
+    private async Task<bool> RunBusyAsync(string message, Func<Task> work)
+    {
+        if (IsBusy) return false;
+
+        BusyMessage = message;
+        IsBusy = true;
+        try
+        {
+            await work();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
     public bool IsHandTool => ActiveTool == ViewerToolMode.Hand;
     public bool IsSelectTextTool => ActiveTool == ViewerToolMode.SelectText;
     public bool IsSelectObjectTool => ActiveTool == ViewerToolMode.SelectObject;
@@ -233,10 +255,11 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveDocumentAsync()
     {
-        if (ActiveTab is null) return;
-        ActiveTab.CommitActiveFreeTextEdit();
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        tab.CommitActiveFreeTextEdit();
 
-        if (!ActiveTab.IsDirty)
+        if (!tab.IsDirty)
         {
             AppDialog.Info("Không có ghi chú hay thay đổi mới cần lưu.", "Lưu tài liệu");
             return;
@@ -244,7 +267,8 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            await ActiveTab.SavePendingAnnotationsAsync(_writerEngine);
+            await RunBusyAsync("Đang lưu tài liệu PDF...", () =>
+                tab.SavePendingAnnotationsAsync(_writerEngine));
         }
         catch (Exception ex)
         {
@@ -255,32 +279,36 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveCopyAsync()
     {
-        if (ActiveTab is null || string.IsNullOrEmpty(ActiveTab.FilePath)) return;
-        ActiveTab.CommitActiveFreeTextEdit();
+        if (ActiveTab is null || string.IsNullOrEmpty(ActiveTab.FilePath) || IsBusy) return;
+        var tab = ActiveTab;
+        tab.CommitActiveFreeTextEdit();
 
         var dialog = new SaveFileDialog
         {
             Title = "Lưu thành bản sao",
             Filter = "PDF Files (*.pdf)|*.pdf",
-            FileName = $"{Path.GetFileNameWithoutExtension(ActiveTab.FileName)}_copy.pdf"
+            FileName = $"{Path.GetFileNameWithoutExtension(tab.FileName)}_copy.pdf"
         };
 
         if (dialog.ShowDialog() != true) return;
 
         try
         {
-            string sourcePath = ActiveTab.FilePath;
-            var pending = ActiveTab.GetPendingAnnotations();
+            string sourcePath = tab.FilePath;
+            string? currentPassword = tab.Password;
+            var pending = tab.GetPendingAnnotations();
 
-            await Task.Run(() =>
-            {
-                if (pending.Count > 0)
-                    _writerEngine.SaveAnnotations(sourcePath, dialog.FileName, pending, ActiveTab.Password);
-                else
-                    File.Copy(sourcePath, dialog.FileName, overwrite: true);
-            });
+            bool completed = await RunBusyAsync("Đang xuất bản sao PDF...", () =>
+                Task.Run(() =>
+                {
+                    if (pending.Count > 0)
+                        _writerEngine.SaveAnnotations(sourcePath, dialog.FileName, pending, currentPassword);
+                    else
+                        File.Copy(sourcePath, dialog.FileName, overwrite: true);
+                }));
 
-            AppDialog.Success("Đã lưu bản sao thành công.", "Lưu bản sao");
+            if (completed)
+                AppDialog.Success("Đã lưu bản sao thành công.", "Lưu bản sao");
         }
         catch (Exception ex)
         {
@@ -336,7 +364,8 @@ public partial class MainViewModel : ObservableObject
         {
             try
             {
-                await tab.SavePendingAnnotationsAsync(_writerEngine);
+                await RunBusyAsync($"Đang lưu \"{tab.FileName}\"...", () =>
+                    tab.SavePendingAnnotationsAsync(_writerEngine));
             }
             catch (Exception ex)
             {
@@ -501,6 +530,8 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task MergeFilesAsync()
     {
+        if (IsBusy) return;
+
         var openDialog = new OpenFileDialog
         {
             Title = "Chọn các tệp PDF muốn gộp (giữ Ctrl để chọn nhiều file)",
@@ -526,8 +557,14 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            await Task.Run(() => _writerEngine.MergeFiles(openDialog.FileNames, saveDialog.FileName));
-            OpenDocumentFromPath(saveDialog.FileName);
+            string[] inputFiles = openDialog.FileNames;
+            string outputPath = saveDialog.FileName;
+
+            bool completed = await RunBusyAsync($"Đang gộp {inputFiles.Length} tệp PDF...", () =>
+                Task.Run(() => _writerEngine.MergeFiles(inputFiles, outputPath)));
+
+            if (completed)
+                OpenDocumentFromPath(outputPath);
         }
         catch (Exception ex)
         {
@@ -538,16 +575,17 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task SplitPagesAsync()
     {
-        if (ActiveTab is null) return;
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
 
         string? rangeInput = AppDialog.Prompt(
             "Tách trang PDF",
-            $"Nhập các trang muốn tách (Tổng: {ActiveTab.TotalPages} trang).\nVí dụ: 1-3, 5, 8",
-            $"{ActiveTab.CurrentPage}");
+            $"Nhập các trang muốn tách (Tổng: {tab.TotalPages} trang).\nVí dụ: 1-3, 5, 8",
+            $"{tab.CurrentPage}");
 
         if (string.IsNullOrWhiteSpace(rangeInput)) return;
 
-        var pages = ParsePageRanges(rangeInput, ActiveTab.TotalPages);
+        var pages = ParsePageRanges(rangeInput, tab.TotalPages);
         if (pages.Count == 0)
         {
             AppDialog.Warning("Định dạng dải trang không hợp lệ.", "Tách trang");
@@ -558,16 +596,22 @@ public partial class MainViewModel : ObservableObject
         {
             Title = "Lưu tệp PDF đã tách",
             Filter = "PDF Files (*.pdf)|*.pdf",
-            FileName = $"{Path.GetFileNameWithoutExtension(ActiveTab.FileName)}_tach.pdf"
+            FileName = $"{Path.GetFileNameWithoutExtension(tab.FileName)}_tach.pdf"
         };
 
         if (saveDialog.ShowDialog() != true) return;
 
         try
         {
-            string sourcePath = ActiveTab.FilePath;
-            await Task.Run(() => _writerEngine.ExtractPages(sourcePath, saveDialog.FileName, pages, ActiveTab.Password));
-            OpenDocumentFromPath(saveDialog.FileName);
+            string sourcePath = tab.FilePath;
+            string outputPath = saveDialog.FileName;
+            string? currentPassword = tab.Password;
+
+            bool completed = await RunBusyAsync("Đang tách trang PDF...", () =>
+                Task.Run(() => _writerEngine.ExtractPages(sourcePath, outputPath, pages, currentPassword)));
+
+            if (completed)
+                OpenDocumentFromPath(outputPath);
         }
         catch (Exception ex)
         {
@@ -578,15 +622,18 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task RotateCurrentPageAsync()
     {
-        if (ActiveTab is null) return;
-        if (!await EnsureTabSavedIfDirtyAsync(ActiveTab, "xoay trang")) return;
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        if (!await EnsureTabSavedIfDirtyAsync(tab, "xoay trang")) return;
 
-        int pageNum = ActiveTab.CurrentPage;
+        int pageNum = tab.CurrentPage;
+        string? currentPassword = tab.Password;
         try
         {
-            await ActiveTab.ApplyInPlaceEditAsync(
-                (src, dst) => _writerEngine.RotatePage(src, dst, pageNum, 90, ActiveTab.Password),
-                pageToFocusAfterReload: pageNum);
+            await RunBusyAsync($"Đang xoay trang {pageNum}...", () =>
+                tab.ApplyInPlaceEditAsync(
+                    (src, dst) => _writerEngine.RotatePage(src, dst, pageNum, 90, currentPassword),
+                    pageToFocusAfterReload: pageNum));
         }
         catch (Exception ex)
         {
@@ -597,28 +644,31 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteCurrentPageAsync()
     {
-        if (ActiveTab is null) return;
-        if (ActiveTab.TotalPages <= 1)
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        if (tab.TotalPages <= 1)
         {
             AppDialog.Warning("Không thể xóa trang cuối cùng của tài liệu.", "Xóa trang");
             return;
         }
 
-        if (!await EnsureTabSavedIfDirtyAsync(ActiveTab, "xóa trang")) return;
+        if (!await EnsureTabSavedIfDirtyAsync(tab, "xóa trang")) return;
 
-        int pageNum = ActiveTab.CurrentPage;
+        int pageNum = tab.CurrentPage;
         if (!AppDialog.Confirm(
-            $"Bạn có chắc chắn muốn xóa vĩnh viễn Trang {pageNum} khỏi tệp \"{ActiveTab.FileName}\" không?",
+            $"Bạn có chắc chắn muốn xóa vĩnh viễn Trang {pageNum} khỏi tệp \"{tab.FileName}\" không?",
             "Xác nhận xóa trang",
             confirmText: "Xóa trang",
             cancelText: "Hủy"))
             return;
 
+        string? currentPassword = tab.Password;
         try
         {
-            await ActiveTab.ApplyInPlaceEditAsync(
-                (src, dst) => _writerEngine.DeletePage(src, dst, pageNum, ActiveTab.Password),
-                pageToFocusAfterReload: Math.Max(1, pageNum - 1));
+            await RunBusyAsync($"Đang xóa trang {pageNum}...", () =>
+                tab.ApplyInPlaceEditAsync(
+                    (src, dst) => _writerEngine.DeletePage(src, dst, pageNum, currentPassword),
+                    pageToFocusAfterReload: Math.Max(1, pageNum - 1)));
         }
         catch (Exception ex)
         {
@@ -629,32 +679,38 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task CompressCurrentFileAsync()
     {
-        if (ActiveTab is null) return;
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
 
         var saveDialog = new SaveFileDialog
         {
             Title = "Lưu tệp PDF sau khi nén",
             Filter = "PDF Files (*.pdf)|*.pdf",
-            FileName = $"{Path.GetFileNameWithoutExtension(ActiveTab.FileName)}_nen.pdf"
+            FileName = $"{Path.GetFileNameWithoutExtension(tab.FileName)}_nen.pdf"
         };
 
         if (saveDialog.ShowDialog() != true) return;
 
         try
         {
-            string sourcePath = ActiveTab.FilePath;
+            string sourcePath = tab.FilePath;
+            string outputPath = saveDialog.FileName;
+            string? currentPassword = tab.Password;
             long beforeBytes = new FileInfo(sourcePath).Length;
 
-            await Task.Run(() => _writerEngine.CompressFile(sourcePath, saveDialog.FileName, ActiveTab.Password));
+            bool completed = await RunBusyAsync("Đang nén dung lượng PDF...", () =>
+                Task.Run(() => _writerEngine.CompressFile(sourcePath, outputPath, currentPassword)));
 
-            long afterBytes = new FileInfo(saveDialog.FileName).Length;
+            if (!completed) return;
+
+            long afterBytes = new FileInfo(outputPath).Length;
             double savedPercent = beforeBytes > 0 ? (1.0 - (double)afterBytes / beforeBytes) * 100.0 : 0;
 
             AppDialog.Success(
                 $"Đã nén xong!\nDung lượng cũ: {beforeBytes / 1024.0:N0} KB\nDung lượng mới: {afterBytes / 1024.0:N0} KB (giảm {savedPercent:0.#}%).",
                 "Nén dung lượng PDF");
 
-            OpenDocumentFromPath(saveDialog.FileName);
+            OpenDocumentFromPath(outputPath);
         }
         catch (Exception ex)
         {
@@ -665,7 +721,8 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ProtectWithPasswordAsync()
     {
-        if (ActiveTab is null) return;
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
 
         string? password = AppDialog.Prompt(
             "Đặt mật khẩu bảo vệ PDF (AES-256)",
@@ -678,17 +735,22 @@ public partial class MainViewModel : ObservableObject
         {
             Title = "Lưu tệp PDF đã mã hóa",
             Filter = "PDF Files (*.pdf)|*.pdf",
-            FileName = $"{Path.GetFileNameWithoutExtension(ActiveTab.FileName)}_baomat.pdf"
+            FileName = $"{Path.GetFileNameWithoutExtension(tab.FileName)}_baomat.pdf"
         };
 
         if (saveDialog.ShowDialog() != true) return;
 
         try
         {
-            string sourcePath = ActiveTab.FilePath;
-            await Task.Run(() => _writerEngine.ProtectWithPassword(sourcePath, saveDialog.FileName, password, password, currentPassword: ActiveTab.Password));
+            string sourcePath = tab.FilePath;
+            string outputPath = saveDialog.FileName;
+            string? currentPassword = tab.Password;
 
-            AppDialog.Success("Đã tạo tệp PDF bảo vệ bằng mật khẩu AES-256 thành công.", "Bảo mật PDF");
+            bool completed = await RunBusyAsync("Đang mã hóa PDF (AES-256)...", () =>
+                Task.Run(() => _writerEngine.ProtectWithPassword(sourcePath, outputPath, password, password, currentPassword: currentPassword)));
+
+            if (completed)
+                AppDialog.Success("Đã tạo tệp PDF bảo vệ bằng mật khẩu AES-256 thành công.", "Bảo mật PDF");
         }
         catch (Exception ex)
         {

@@ -3,7 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="..\PdfStudio.Core\PdfStudio.Core.csproj" />
     <ProjectReference Include="..\PdfStudio.Engines\PdfStudio.Engines.csproj" />
-    <Resource Include="Assets\app.ico" />
   </ItemGroup>
 
   <ItemGroup>
