@@ -9,6 +9,7 @@ using PdfStudio.Core.Interfaces;
 using PdfStudio.Core.Models;
 using PdfStudio.Engines.IText;
 using PdfStudio.Core;
+using PdfStudio.App.Views;
 
 namespace PdfStudio.App.ViewModels;
 
@@ -718,5 +719,80 @@ public partial class MainViewModel : ObservableObject
             }
         }
         return result;
+    }
+    [RelayCommand]
+    private void InsertImage()
+    {
+        if (ActiveTab is null || ActiveTab.Pages.Count == 0) return;
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Chọn ảnh để chèn lên trang PDF",
+            Filter = "Tệp ảnh (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"
+        };
+
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            byte[] pngBytes = SignatureService.ProcessImageToPng(
+                dialog.FileName,
+                removeWhiteBackground: false,
+                maxPixelEdge: 1600);
+
+            InsertImageBytesToCurrentPage(pngBytes, defaultWidthPoints: 180);
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"Không thể chèn ảnh đã chọn.\nChi tiết: {ex.Message}", "Lỗi chèn ảnh");
+        }
+    }
+
+    [RelayCommand]
+    private void InsertSignature()
+    {
+        if (ActiveTab is null || ActiveTab.Pages.Count == 0) return;
+
+        var dialog = new SignatureDialog
+        {
+            Owner = Application.Current.MainWindow
+        };
+
+        if (dialog.ShowDialog() != true || dialog.SelectedSignaturePng is not { Length: > 0 } pngBytes)
+            return;
+
+        InsertImageBytesToCurrentPage(pngBytes, defaultWidthPoints: 150);
+    }
+
+    private void InsertImageBytesToCurrentPage(byte[] pngBytes, double defaultWidthPoints)
+    {
+        if (ActiveTab is null || ActiveTab.Pages.Count == 0) return;
+
+        var bmp = SignatureService.CreateBitmapFromBytes(pngBytes);
+        int pageIndex = Math.Clamp(ActiveTab.CurrentPage - 1, 0, ActiveTab.Pages.Count - 1);
+        var page = ActiveTab.Pages[pageIndex];
+
+        double aspect = bmp.PixelHeight > 0 ? (double)bmp.PixelWidth / bmp.PixelHeight : 2.5;
+        double w = Math.Min(defaultWidthPoints, page.WidthPoints * 0.6);
+        double h = w / aspect;
+
+        if (h > page.HeightPoints * 0.5)
+        {
+            h = page.HeightPoints * 0.5;
+            w = h * aspect;
+        }
+
+        double x = Math.Max(12, (page.WidthPoints - w) / 2.0);
+        double y = Math.Max(12, (page.HeightPoints - h) / 2.0);
+
+        var model = new PdfAnnotationModel
+        {
+            PageIndex = pageIndex,
+            Type = AnnotationType.Image,
+            Bounds = new PdfRect(x, y, w, h),
+            ImageBytes = pngBytes
+        };
+
+        ActiveTab.AddAnnotation(model);
     }
 }

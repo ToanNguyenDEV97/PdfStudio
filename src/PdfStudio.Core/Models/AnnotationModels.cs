@@ -6,7 +6,8 @@ public enum AnnotationType
     Underline,
     StickyNote,
     FreeText,
-    Ink
+    Ink,
+    Image
 }
 
 public sealed record PdfPoint(double X, double Y);
@@ -20,6 +21,7 @@ public sealed class PdfAnnotationModel
     public List<PdfRect> QuadRects { get; set; } = [];
     public List<PdfPoint> InkPoints { get; set; } = [];
     public string TextContent { get; set; } = string.Empty;
+    public byte[]? ImageBytes { get; set; }
     public string ColorHex { get; set; } = "#FACC15";
     public double StrokeThickness { get; set; } = 2.0;
     public string FontName { get; set; } = "Arial";

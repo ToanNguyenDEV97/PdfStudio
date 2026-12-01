@@ -8,11 +8,15 @@ using PdfStudio.Core.Models;
 using PdfStudio.App.Views;
 using System.Windows.Shapes;
 using PdfStudio.App.Services;
-
 namespace PdfStudio.App.Controls;
 
 public partial class PdfViewportControl : UserControl
 {
+    private AnnotationItemViewModel? _resizingAnnotation;
+    private Canvas? _resizeCanvas;
+    private Point _resizeStartPoint;
+    private double _resizeStartW;
+    private double _resizeStartH;
     // Trạng thái Vẽ tự do (Ink)
     private bool _isDrawingInk;
     private int _inkPageIndex = -1;
@@ -569,5 +573,87 @@ public partial class PdfViewportControl : UserControl
             _currentTab.CurrentPage = centerPage + 1;
 
         _ = _currentTab.RequestVisiblePagesAsync(firstVisible, lastVisible);
+    }
+    private void ResizeHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement handle || handle.DataContext is not AnnotationItemViewModel annot)
+            return;
+
+        Canvas? pageCanvas = FindPageOverlayCanvas(handle);
+        if (pageCanvas is null) return;
+
+        _resizingAnnotation = annot;
+        _resizeCanvas = pageCanvas;
+        _resizeStartPoint = e.GetPosition(pageCanvas);
+        _resizeStartW = annot.Width;
+        _resizeStartH = annot.Height;
+
+        handle.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void ResizeHandle_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_resizingAnnotation is null || _resizeCanvas is null || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        Point pos = e.GetPosition(_resizeCanvas);
+        double dx = pos.X - _resizeStartPoint.X;
+        double dy = pos.Y - _resizeStartPoint.Y;
+
+        bool lockAspect = _resizingAnnotation.IsImage
+                       && (Keyboard.Modifiers & ModifierKeys.Shift) == 0
+                       && _resizeStartW > 0
+                       && _resizeStartH > 0;
+
+        double newW = Math.Max(24, _resizeStartW + dx);
+        double newH = lockAspect
+            ? Math.Max(16, newW / (_resizeStartW / _resizeStartH))
+            : Math.Max(18, _resizeStartH + dy);
+
+        double maxW = Math.Max(24, _resizeCanvas.Width - _resizingAnnotation.X);
+        double maxH = Math.Max(16, _resizeCanvas.Height - _resizingAnnotation.Y);
+
+        if (lockAspect)
+        {
+            double aspect = _resizeStartW / _resizeStartH;
+            if (newW > maxW) { newW = maxW; newH = newW / aspect; }
+            if (newH > maxH) { newH = maxH; newW = newH * aspect; }
+        }
+        else
+        {
+            newW = Math.Min(newW, maxW);
+            newH = Math.Min(newH, maxH);
+        }
+
+        _resizingAnnotation.ResizeTo(newW, newH);
+        e.Handled = true;
+    }
+
+    private void ResizeHandle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_resizingAnnotation is null) return;
+
+        if (sender is FrameworkElement handle)
+            handle.ReleaseMouseCapture();
+
+        // Nếu trong Annotation_MouseLeftButtonUp bạn có gọi hàm đánh dấu chưa lưu (vd: tab.MarkDirty()),
+        // thêm đúng dòng đó tại đây để đổi kích thước cũng bật dấu (*) trên tab.
+
+        _resizingAnnotation = null;
+        _resizeCanvas = null;
+        e.Handled = true;
+    }
+
+    private static Canvas? FindPageOverlayCanvas(DependencyObject start)
+    {
+        DependencyObject? current = start;
+        while (current is not null)
+        {
+            if (current is Canvas canvas && canvas.Tag is int)
+                return canvas;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
     }
 }

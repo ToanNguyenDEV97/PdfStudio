@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\**" />
   </ItemGroup>
 
   <PropertyGroup>

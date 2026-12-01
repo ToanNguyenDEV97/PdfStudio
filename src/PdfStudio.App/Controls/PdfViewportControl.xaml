@@ -235,6 +235,25 @@
                                                                       StrokeThickness="{Binding StrokeThickness}"
                                                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                                                       Visibility="{Binding IsInk, Converter={StaticResource BoolToVis}}" />
+                                                            <!-- 6. Ảnh & Chữ ký (Image / Signature) -->
+                                                            <Image Source="{Binding ImageSource}"
+                                                                Stretch="Fill"
+                                                                RenderOptions.BitmapScalingMode="HighQuality"
+                                                                Visibility="{Binding IsImage, Converter={StaticResource BoolToVis}}" />
+
+                                                            <!-- Tay nắm co giãn góc dưới-phải -->
+                                                            <Border Width="9" Height="9"
+                                                                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                                    Margin="0,0,-4,-4"
+                                                                    Background="White"
+                                                                    BorderBrush="#B91C1C"
+                                                                    BorderThickness="1.2"
+                                                                    CornerRadius="2"
+                                                                    Cursor="SizeNWSE"
+                                                                    Visibility="{Binding ShowResizeHandle, Converter={StaticResource BoolToVis}}"
+                                                                    MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown"
+                                                                    MouseMove="ResizeHandle_MouseMove"
+                                                                    MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp" />
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>

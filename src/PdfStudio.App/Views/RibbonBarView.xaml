@@ -149,6 +149,27 @@
                             <TextBlock Text="Thêm chữ" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
+                    <!-- Nút Chèn ảnh -->
+                    <Button Style="{StaticResource RibbonLargeButtonStyle}"
+                            Command="{Binding InsertImageCommand}"
+                            IsEnabled="{Binding HasActiveTab}"
+                            ToolTip="Chèn hình ảnh PNG/JPG lên trang hiện tại">
+                        <StackPanel HorizontalAlignment="Center">
+                            <iconPacks:PackIconMaterial Kind="ImagePlus" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#059669" />
+                            <TextBlock Text="Chèn ảnh" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Nút Ký tên -->
+                    <Button Style="{StaticResource RibbonLargeButtonStyle}"
+                            Command="{Binding InsertSignatureCommand}"
+                            IsEnabled="{Binding HasActiveTab}"
+                            ToolTip="Tạo, tải ảnh hoặc chọn chữ ký điện tử">
+                        <StackPanel HorizontalAlignment="Center">
+                            <iconPacks:PackIconMaterial Kind="DrawPen" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#0284C7" />
+                            <TextBlock Text="Ký tên" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
 
                     <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
                                   IsChecked="{Binding IsHighlightTool, Mode=OneWay}"
@@ -203,12 +224,6 @@
                             <TextBlock Text="Sửa văn bản" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <Button Style="{StaticResource RibbonLargeButtonStyle}" IsEnabled="False" Opacity="0.45" ToolTip="Sắp ra mắt">
-                        <StackPanel HorizontalAlignment="Center">
-                            <iconPacks:PackIconMaterial Kind="Image" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#059669" />
-                            <TextBlock Text="Thêm ảnh" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
                     <Button Style="{StaticResource RibbonLargeButtonStyle}" IsEnabled="False" Opacity="0.45" ToolTip="Sắp ra mắt">
                         <StackPanel HorizontalAlignment="Center">
                             <iconPacks:PackIconMaterial Kind="EyeOff" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#DC2626" />

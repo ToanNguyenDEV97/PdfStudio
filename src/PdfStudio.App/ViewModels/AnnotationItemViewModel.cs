@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PdfStudio.Core.Models;
+using PdfStudio.App.Services;
 
 namespace PdfStudio.App.ViewModels;
 
@@ -22,7 +23,14 @@ public partial class AnnotationItemViewModel : ObservableObject
     [ObservableProperty] private double _strokeThickness;
     [ObservableProperty] private string _fontName;
     [ObservableProperty] private double _fontSize;
-    [ObservableProperty] private bool _isSelected;
+    
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowResizeHandle))]
+    private bool _isSelected;
+
+    public bool IsImage => Model.Type == AnnotationType.Image;
+    public bool ShowResizeHandle => IsSelected && (IsImage || Model.Type == AnnotationType.FreeText);
+    public ImageSource? ImageSource { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFreeTextDisplay))]
@@ -59,6 +67,8 @@ public partial class AnnotationItemViewModel : ObservableObject
         _fontName = model.FontName;
         _fontSize = model.FontSize;
         RebuildGeometry();
+        if (model.Type == AnnotationType.Image && model.ImageBytes is { Length: > 0 })
+            ImageSource = SignatureService.CreateBitmapFromBytes(model.ImageBytes);
     }
 
     public void MoveTo(double newX, double newY)
@@ -140,5 +150,11 @@ public partial class AnnotationItemViewModel : ObservableObject
         {
             return Brushes.Gold;
         }
+    }
+    public void ResizeTo(double newWidth, double newHeight)
+    {
+        Width = Math.Max(16, newWidth);
+        Height = Math.Max(16, newHeight);
+        Model.Bounds = new PdfRect(X, Y, Width, Height);
     }
 }
