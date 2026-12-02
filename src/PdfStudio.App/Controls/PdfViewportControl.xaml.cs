@@ -637,8 +637,15 @@ public partial class PdfViewportControl : UserControl
         if (sender is FrameworkElement handle)
             handle.ReleaseMouseCapture();
 
-        // Nếu trong Annotation_MouseLeftButtonUp bạn có gọi hàm đánh dấu chưa lưu (vd: tab.MarkDirty()),
-        // thêm đúng dòng đó tại đây để đổi kích thước cũng bật dấu (*) trên tab.
+        if (DataContext is DocumentTabViewModel tab)
+        {
+            tab.RecordAnnotationResize(
+                _resizingAnnotation,
+                _resizeStartW,
+                _resizeStartH,
+                _resizingAnnotation.Width,
+                _resizingAnnotation.Height);
+        }
 
         _resizingAnnotation = null;
         _resizeCanvas = null;

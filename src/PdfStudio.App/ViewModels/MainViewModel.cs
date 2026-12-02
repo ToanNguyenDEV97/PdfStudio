@@ -299,12 +299,13 @@ public partial class MainViewModel : ObservableObject
         {
             string sourcePath = tab.FilePath;
             string? currentPassword = tab.Password;
+            bool isDirty = tab.IsDirty;
             var pending = tab.GetPendingAnnotations();
 
             bool completed = await RunBusyAsync("Đang xuất bản sao PDF...", () =>
                 Task.Run(() =>
                 {
-                    if (pending.Count > 0)
+                    if (isDirty)
                         _writerEngine.SaveAnnotations(sourcePath, dialog.FileName, pending, currentPassword);
                     else
                         File.Copy(sourcePath, dialog.FileName, overwrite: true);
@@ -535,6 +536,10 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand] private void ApplyPropertiesToSelection() => ActiveTab?.ApplyPropertiesToSelectedAnnotation();
+    [RelayCommand] private void ToggleBold() => ActiveTab?.ToggleTextFormat(bold: true);
+    [RelayCommand] private void ToggleItalic() => ActiveTab?.ToggleTextFormat(italic: true);
+    [RelayCommand] private void ToggleUnderline() => ActiveTab?.ToggleTextFormat(underline: true);
+    [RelayCommand] private void ToggleStrikethrough() => ActiveTab?.ToggleTextFormat(strikethrough: true);
     [RelayCommand] private void Undo() => ActiveTab?.UndoManager.Undo();
     [RelayCommand] private void Redo() => ActiveTab?.UndoManager.Redo();
     [RelayCommand]

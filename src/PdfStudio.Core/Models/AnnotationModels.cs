@@ -26,5 +26,9 @@ public sealed class PdfAnnotationModel
     public double StrokeThickness { get; set; } = 2.0;
     public string FontName { get; set; } = "Arial";
     public double FontSize { get; set; } = 13.0;
+    public bool IsBold { get; set; }
+    public bool IsItalic { get; set; }
+    public bool IsTextUnderline { get; set; }
+    public bool IsStrikethrough { get; set; }
     public double Opacity { get; set; } = 0.45;
 }

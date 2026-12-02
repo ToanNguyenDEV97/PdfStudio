@@ -213,6 +213,9 @@
                                                             <TextBlock Text="{Binding TextContent}"
                                                                     FontFamily="{Binding FontName}"
                                                                     FontSize="{Binding FontSize}"
+                                                                    FontWeight="{Binding FreeTextFontWeight}"
+                                                                    FontStyle="{Binding FreeTextFontStyle}"
+                                                                    TextDecorations="{Binding FreeTextDecorations}"
                                                                     Foreground="{Binding AccentBrush}"
                                                                     TextWrapping="Wrap" Padding="2"
                                                                     Visibility="{Binding IsFreeTextDisplay, Converter={StaticResource BoolToVis}}" />
@@ -221,6 +224,9 @@
                                                                     Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
                                                                     FontFamily="{Binding FontName}"
                                                                     FontSize="{Binding FontSize}"
+                                                                    FontWeight="{Binding FreeTextFontWeight}"
+                                                                    FontStyle="{Binding FreeTextFontStyle}"
+                                                                    TextDecorations="{Binding FreeTextDecorations}"
                                                                     Foreground="{Binding AccentBrush}"
                                                                     CaretBrush="{Binding AccentBrush}"
                                                                     Background="#F2FFFFFF"
@@ -234,7 +240,6 @@
                                                                     IsVisibleChanged="InlineFreeTextBox_IsVisibleChanged"
                                                                     LostKeyboardFocus="InlineFreeTextBox_LostKeyboardFocus"
                                                                     PreviewKeyDown="InlineFreeTextBox_PreviewKeyDown" />
-
                                                             <!-- 5. Vẽ tự do (Ink) -->
                                                             <Polyline Points="{Binding LocalInkPoints}"
                                                                       Stroke="{Binding AccentBrush}"

@@ -3,6 +3,7 @@ using MuPDFCore;
 using PdfStudio.Core;
 using PdfStudio.Core.Interfaces;
 using PdfStudio.Core.Models;
+using PdfStudio.Engines.IText;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
@@ -17,7 +18,6 @@ using ITextPdfName = iText.Kernel.Pdf.PdfName;
 using ITextPdfNumber = iText.Kernel.Pdf.PdfNumber;
 using ITextPdfObject = iText.Kernel.Pdf.PdfObject;
 using ITextPdfOutline = iText.Kernel.Pdf.PdfOutline;
-
 namespace PdfStudio.Engines.MuPdf;
 
 public sealed class MuPdfReaderEngine : IPdfReaderEngine
@@ -29,6 +29,8 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
     private PdfDocument? _pigDocument;
     private bool _disposed;
     private byte[]? _decryptedBytes;
+    private readonly List<PdfAnnotationModel> _editableAnnotations = [];
+    public IReadOnlyList<PdfAnnotationModel> GetEditableAnnotations() => _editableAnnotations;
 
     public string FilePath { get; }
     public int PageCount { get; }
@@ -39,7 +41,8 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
             throw new FileNotFoundException("Không tìm thấy tệp PDF.", filePath);
 
         FilePath = filePath;
-        _decryptedBytes = CheckOrDecryptPdf(filePath, password);
+        (_decryptedBytes, var loadedAnnotations) = PreparePdfAndLoadAnnotations(filePath, password);
+        _editableAnnotations.AddRange(loadedAnnotations);
 
         try
         {
@@ -60,8 +63,10 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         }
     }
 
-    private static byte[]? CheckOrDecryptPdf(string filePath, string? password)
+    private static (byte[]? CleanPdfBytes, List<PdfAnnotationModel> EditableAnnotations)
+        PreparePdfAndLoadAnnotations(string filePath, string? password)
     {
+        var loaded = new List<PdfAnnotationModel>();
         var readerProps = new ITextReaderProperties();
         if (!string.IsNullOrEmpty(password))
             readerProps.SetPassword(Encoding.UTF8.GetBytes(password));
@@ -70,10 +75,39 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         {
             if (password is null)
             {
-                using var checkReader = new ITextPdfReader(filePath, readerProps);
-                checkReader.SetUnethicalReading(true);
-                using var checkDoc = new ITextPdfDocument(checkReader);
-                return null;
+                bool hasStudioAnnotations = false;
+                using (var checkReader = new ITextPdfReader(filePath, readerProps))
+                {
+                    checkReader.SetUnethicalReading(true);
+                    using var checkDoc = new ITextPdfDocument(checkReader);
+                    for (int p = 1; p <= checkDoc.GetNumberOfPages(); p++)
+                    {
+                        var page = checkDoc.GetPage(p);
+                        foreach (var annot in page.GetAnnotations())
+                        {
+                            var model = ITextAnnotationSaver.TryReadMetadata(annot.GetPdfObject(), p - 1);
+                            if (model is not null)
+                            {
+                                loaded.Add(model);
+                                hasStudioAnnotations = true;
+                            }
+                        }
+                    }
+                }
+
+                if (!hasStudioAnnotations)
+                    return (null, loaded);
+
+                using var msClean = new MemoryStream();
+                using (var reader = new ITextPdfReader(filePath, new ITextReaderProperties()))
+                {
+                    reader.SetUnethicalReading(true);
+                    using var writer = new ITextPdfWriter(msClean);
+                    writer.SetCloseStream(false);
+                    using var doc = new ITextPdfDocument(reader, writer);
+                    StripStudioAnnotations(doc);
+                }
+                return (msClean.ToArray(), loaded);
             }
 
             using var ms = new MemoryStream();
@@ -83,8 +117,23 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                 using var writer = new ITextPdfWriter(ms);
                 writer.SetCloseStream(false);
                 using var doc = new ITextPdfDocument(reader, writer);
+
+                for (int p = 1; p <= doc.GetNumberOfPages(); p++)
+                {
+                    var page = doc.GetPage(p);
+                    var existing = page.GetAnnotations().ToList();
+                    foreach (var annot in existing)
+                    {
+                        var model = ITextAnnotationSaver.TryReadMetadata(annot.GetPdfObject(), p - 1);
+                        if (model is not null)
+                        {
+                            loaded.Add(model);
+                            page.RemoveAnnotation(annot);
+                        }
+                    }
+                }
             }
-            return ms.ToArray();
+            return (ms.ToArray(), loaded);
         }
         catch (ITextBadPasswordException ex)
         {
@@ -92,8 +141,21 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         }
         catch when (password is null)
         {
-            // Nếu tệp không mã hóa nhưng có lỗi cấu trúc nhẹ với iText, vẫn để MuPDF mở trực tiếp
-            return null;
+            return (null, []);
+        }
+    }
+
+    private static void StripStudioAnnotations(ITextPdfDocument doc)
+    {
+        for (int p = 1; p <= doc.GetNumberOfPages(); p++)
+        {
+            var page = doc.GetPage(p);
+            var existing = page.GetAnnotations().ToList();
+            foreach (var annot in existing)
+            {
+                if (annot.GetPdfObject().ContainsKey(ITextAnnotationSaver.StudioMetaKey))
+                    page.RemoveAnnotation(annot);
+            }
         }
     }
     private static bool IsPasswordError(Exception ex)

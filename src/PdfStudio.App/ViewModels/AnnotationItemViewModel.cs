@@ -36,9 +36,43 @@ public partial class AnnotationItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsFreeTextDisplay))]
     [NotifyPropertyChangedFor(nameof(IsFreeTextEditing))]
     private bool _isEditing;
-
     public bool IsNewDraft { get; set; }
     public string OriginalTextBeforeEdit { get; set; } = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FreeTextFontWeight))]
+    private bool _isTextBold;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FreeTextFontStyle))]
+    private bool _isTextItalic;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FreeTextDecorations))]
+    private bool _isTextUnderline;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FreeTextDecorations))]
+    private bool _isTextStrikethrough;
+
+    public FontWeight FreeTextFontWeight => IsTextBold ? FontWeights.Bold : FontWeights.Normal;
+    public FontStyle FreeTextFontStyle => IsTextItalic ? FontStyles.Italic : FontStyles.Normal;
+
+    public TextDecorationCollection? FreeTextDecorations
+    {
+        get
+        {
+            if (!IsTextUnderline && !IsTextStrikethrough) return null;
+            var decorations = new TextDecorationCollection();
+            if (IsTextUnderline) decorations.Add(TextDecorations.Underline);
+            if (IsTextStrikethrough) decorations.Add(TextDecorations.Strikethrough);
+            return decorations;
+        }
+    }
+
+    partial void OnIsTextBoldChanged(bool value) => Model.IsBold = value;
+    partial void OnIsTextItalicChanged(bool value) => Model.IsItalic = value;
+    partial void OnIsTextUnderlineChanged(bool value) => Model.IsTextUnderline = value;
+    partial void OnIsTextStrikethroughChanged(bool value) => Model.IsStrikethrough = value;
 
     public bool IsHighlight => Type == AnnotationType.Highlight;
     public bool IsUnderline => Type == AnnotationType.Underline;
@@ -66,6 +100,10 @@ public partial class AnnotationItemViewModel : ObservableObject
         _strokeThickness = model.StrokeThickness;
         _fontName = model.FontName;
         _fontSize = model.FontSize;
+        _isTextBold = model.IsBold;
+        _isTextItalic = model.IsItalic;
+        _isTextUnderline = model.IsTextUnderline;
+        _isTextStrikethrough = model.IsStrikethrough;
         RebuildGeometry();
         if (model.Type == AnnotationType.Image && model.ImageBytes is { Length: > 0 })
             ImageSource = SignatureService.CreateBitmapFromBytes(model.ImageBytes);

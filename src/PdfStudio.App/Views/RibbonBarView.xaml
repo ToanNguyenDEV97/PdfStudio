@@ -201,18 +201,36 @@
                                       SelectedItem="{Binding ActiveTab.SelectedFontSize}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal">
-                            <ToggleButton Style="{StaticResource RibbonSmallToggleButtonStyle}" IsEnabled="False" Opacity="0.4" ToolTip="Sắp ra mắt">
-                                <iconPacks:PackIconMaterial Kind="FormatBold" Width="15" Height="15" />
-                            </ToggleButton>
-                            <ToggleButton Style="{StaticResource RibbonSmallToggleButtonStyle}" IsEnabled="False" Opacity="0.4" ToolTip="Sắp ra mắt">
-                                <iconPacks:PackIconMaterial Kind="FormatItalic" Width="15" Height="15" />
-                            </ToggleButton>
-                            <ToggleButton Style="{StaticResource RibbonSmallToggleButtonStyle}" IsEnabled="False" Opacity="0.4" ToolTip="Sắp ra mắt">
-                                <iconPacks:PackIconMaterial Kind="FormatUnderline" Width="15" Height="15" />
-                            </ToggleButton>
-                            <ToggleButton Style="{StaticResource RibbonSmallToggleButtonStyle}" IsEnabled="False" Opacity="0.4" ToolTip="Sắp ra mắt">
-                                <iconPacks:PackIconMaterial Kind="FormatStrikethrough" Width="15" Height="15" />
-                            </ToggleButton>
+                            <StackPanel Orientation="Horizontal">
+                                <ToggleButton Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                            IsEnabled="{Binding HasActiveTab}"
+                                            IsChecked="{Binding ActiveTab.IsBoldSelected, Mode=OneWay, FallbackValue=False}"
+                                            Command="{Binding ToggleBoldCommand}"
+                                            ToolTip="In đậm">
+                                    <iconPacks:PackIconMaterial Kind="FormatBold" Width="15" Height="15" />
+                                </ToggleButton>
+                                <ToggleButton Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                            IsEnabled="{Binding HasActiveTab}"
+                                            IsChecked="{Binding ActiveTab.IsItalicSelected, Mode=OneWay, FallbackValue=False}"
+                                            Command="{Binding ToggleItalicCommand}"
+                                            ToolTip="In nghiêng">
+                                    <iconPacks:PackIconMaterial Kind="FormatItalic" Width="15" Height="15" />
+                                </ToggleButton>
+                                <ToggleButton Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                            IsEnabled="{Binding HasActiveTab}"
+                                            IsChecked="{Binding ActiveTab.IsUnderlineSelected, Mode=OneWay, FallbackValue=False}"
+                                            Command="{Binding ToggleUnderlineCommand}"
+                                            ToolTip="Gạch chân">
+                                    <iconPacks:PackIconMaterial Kind="FormatUnderline" Width="15" Height="15" />
+                                </ToggleButton>
+                                <ToggleButton Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                            IsEnabled="{Binding HasActiveTab}"
+                                            IsChecked="{Binding ActiveTab.IsStrikethroughSelected, Mode=OneWay, FallbackValue=False}"
+                                            Command="{Binding ToggleStrikethroughCommand}"
+                                            ToolTip="Gạch ngang">
+                                    <iconPacks:PackIconMaterial Kind="FormatStrikethrough" Width="15" Height="15" />
+                                </ToggleButton>
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
 

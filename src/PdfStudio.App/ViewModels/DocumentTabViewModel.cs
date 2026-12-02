@@ -68,6 +68,10 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _selectedFont = "Arial";
     [ObservableProperty] private string _selectedFontSize = "12 pt";
     [ObservableProperty] private double _lineSpacing = 1.15;
+    [ObservableProperty] private bool _isBoldSelected;
+    [ObservableProperty] private bool _isItalicSelected;
+    [ObservableProperty] private bool _isUnderlineSelected;
+    [ObservableProperty] private bool _isStrikethroughSelected;
 
     public string TabDisplayName => IsDirty ? $"{FileName} *" : FileName;
     public bool CanUndo => UndoManager.CanUndo;
@@ -90,6 +94,8 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         foreach (var meta in _readerEngine.GetAllPageMetadata())
             Pages.Add(new PdfPageViewModel(meta, ZoomPercent));
 
+        LoadEditableAnnotations();
+
         if (Pages.Count > 0)
             Pages[0].IsSelected = true;
 
@@ -97,7 +103,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         {
             OnPropertyChanged(nameof(CanUndo));
             OnPropertyChanged(nameof(CanRedo));
-            IsDirty = Pages.Any(p => p.Annotations.Count > 0);
+            IsDirty = UndoManager.CanUndo;
         };
         _ = LoadBookmarksAsync();
     }
@@ -578,6 +584,8 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             foreach (var meta in _readerEngine.GetAllPageMetadata())
                 Pages.Add(new PdfPageViewModel(meta, ZoomPercent));
 
+            LoadEditableAnnotations();
+
             UndoManager.Clear();
             IsDirty = false;
 
@@ -616,6 +624,10 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             {
                 SelectedFont = item.FontName;
                 SelectedFontSize = $"{item.FontSize:0} pt";
+                IsBoldSelected = item.IsTextBold;
+                IsItalicSelected = item.IsTextItalic;
+                IsUnderlineSelected = item.IsTextUnderline;
+                IsStrikethroughSelected = item.IsTextStrikethrough;
             }
         }
     }
@@ -653,7 +665,11 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             TextContent = string.Empty,
             ColorHex = SelectedColorHex,
             FontName = SelectedFont,
-            FontSize = fontSize
+            FontSize = fontSize,
+            IsBold = IsBoldSelected,
+            IsItalic = IsItalicSelected,
+            IsTextUnderline = IsUnderlineSelected,
+            IsStrikethrough = IsStrikethroughSelected
         };
 
         var vm = new AnnotationItemViewModel(model)
@@ -772,6 +788,23 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             execute: () => item.MoveTo(newX, newY),
             undo: () => item.MoveTo(oldX, oldY)));
     }
+    private void LoadEditableAnnotations()
+    {
+        foreach (var model in _readerEngine.GetEditableAnnotations())
+        {
+            if (model.PageIndex >= 0 && model.PageIndex < Pages.Count)
+                Pages[model.PageIndex].Annotations.Add(new AnnotationItemViewModel(model));
+        }
+    }
+
+    public void RecordAnnotationResize(AnnotationItemViewModel item, double oldW, double oldH, double newW, double newH)
+    {
+        if (Math.Abs(oldW - newW) < 0.5 && Math.Abs(oldH - newH) < 0.5) return;
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () => item.ResizeTo(newW, newH),
+            undo: () => item.ResizeTo(oldW, oldH)));
+    }
 
     public void UpdateAnnotationText(AnnotationItemViewModel item, string newText)
     {
@@ -783,6 +816,17 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             undo: () => item.TextContent = oldText));
     }
 
+    public void ToggleTextFormat(bool bold = false, bool italic = false, bool underline = false, bool strikethrough = false)
+    {
+        if (bold) IsBoldSelected = !IsBoldSelected;
+        if (italic) IsItalicSelected = !IsItalicSelected;
+        if (underline) IsUnderlineSelected = !IsUnderlineSelected;
+        if (strikethrough) IsStrikethroughSelected = !IsStrikethroughSelected;
+
+        if (SelectedAnnotation is { IsFreeText: true })
+            ApplyPropertiesToSelectedAnnotation();
+    }
+
     public void ApplyPropertiesToSelectedAnnotation()
     {
         if (SelectedAnnotation is null) return;
@@ -792,11 +836,19 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         double oldStroke = target.StrokeThickness;
         string oldFont = target.FontName;
         double oldSize = target.FontSize;
+        bool oldBold = target.IsTextBold;
+        bool oldItalic = target.IsTextItalic;
+        bool oldUnderline = target.IsTextUnderline;
+        bool oldStrike = target.IsTextStrikethrough;
 
         string newColor = SelectedColorHex;
         double newStroke = Math.Clamp(SelectedStrokeThickness, 0.75, 14);
         string newFont = SelectedFont;
         double newSize = ParseFontSize(SelectedFontSize, oldSize);
+        bool newBold = IsBoldSelected;
+        bool newItalic = IsItalicSelected;
+        bool newUnderline = IsUnderlineSelected;
+        bool newStrike = IsStrikethroughSelected;
 
         UndoManager.Execute(new DelegateUndoAction(
             execute: () =>
@@ -805,6 +857,10 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
                 target.StrokeThickness = newStroke;
                 target.FontName = newFont;
                 target.FontSize = newSize;
+                target.IsTextBold = newBold;
+                target.IsTextItalic = newItalic;
+                target.IsTextUnderline = newUnderline;
+                target.IsTextStrikethrough = newStrike;
             },
             undo: () =>
             {
@@ -812,6 +868,10 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
                 target.StrokeThickness = oldStroke;
                 target.FontName = oldFont;
                 target.FontSize = oldSize;
+                target.IsTextBold = oldBold;
+                target.IsTextItalic = oldItalic;
+                target.IsTextUnderline = oldUnderline;
+                target.IsTextStrikethrough = oldStrike;
             }));
     }
 
@@ -819,7 +879,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     {
         CommitActiveFreeTextEdit();
         var pending = GetPendingAnnotations();
-        if (pending.Count == 0) return;
+        if (!IsDirty) return;
 
         int stayPage = CurrentPage;
         await ApplyInPlaceEditAsync(

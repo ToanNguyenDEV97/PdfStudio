@@ -14,28 +14,48 @@ using iText.Layout.Element;
 using PdfStudio.Core.Models;
 using System.Text;
 using iText.IO.Image;
+using System.Text.Json;
 
 namespace PdfStudio.Engines.IText;
 
 internal static class ITextAnnotationSaver
 {
+    internal static readonly PdfName StudioMetaKey = new("PdfStudioMeta");
+    internal static readonly PdfName StudioImageKey = new("PdfStudioImage");
     public static void Save(string inputPath, string outputPath, IReadOnlyList<PdfAnnotationModel> annotations, string? password = null)
     {
-        if (annotations.Count == 0)
-        {
-            File.Copy(inputPath, outputPath, overwrite: true);
-            return;
-        }
-
         var readerProps = new ReaderProperties();
         if (!string.IsNullOrEmpty(password))
             readerProps.SetPassword(Encoding.UTF8.GetBytes(password));
 
+        var writerProps = new WriterProperties().SetFullCompressionMode(true);
+        if (!string.IsNullOrEmpty(password))
+        {
+            byte[] passBytes = Encoding.UTF8.GetBytes(password);
+            writerProps.SetStandardEncryption(
+                passBytes,
+                passBytes,
+                EncryptionConstants.ALLOW_PRINTING | EncryptionConstants.ALLOW_COPY,
+                EncryptionConstants.ENCRYPTION_AES_256);
+        }
+
         using var reader = new PdfReader(inputPath, readerProps);
         reader.SetUnethicalReading(true);
 
-        using var writer = new PdfWriter(outputPath);
-        using var pdfDoc = new PdfDocument(reader, writer, new StampingProperties().UseAppendMode());
+        using var writer = new PdfWriter(outputPath, writerProps);
+        using var pdfDoc = new PdfDocument(reader, writer);
+
+        // Xóa các ghi chú cũ do PdfStudio tạo trước khi ghi lại danh sách mới nhất
+        for (int p = 1; p <= pdfDoc.GetNumberOfPages(); p++)
+        {
+            PdfPage page = pdfDoc.GetPage(p);
+            var existing = page.GetAnnotations().ToList();
+            foreach (var oldAnnot in existing)
+            {
+                if (oldAnnot.GetPdfObject().ContainsKey(StudioMetaKey))
+                    page.RemoveAnnotation(oldAnnot);
+            }
+        }
 
         foreach (var item in annotations)
         {
@@ -55,7 +75,10 @@ internal static class ITextAnnotationSaver
             };
 
             if (annot is not null)
+            {
+                AttachMetadata(pdfDoc, annot.GetPdfObject(), item);
                 page.AddAnnotation(annot);
+            }
         }
     }
 
@@ -192,7 +215,7 @@ internal static class ITextAnnotationSaver
         dict.Put(new PdfName("DA"), new PdfString(daString));
         dict.Put(PdfName.F, new PdfNumber(4));
 
-        PdfFont font = LoadVietnameseFont(item.FontName);
+        PdfFont font = LoadVietnameseFont(item.FontName, item.IsBold, item.IsItalic);
         var appearance = new PdfFormXObject(new Rectangle(0, 0, visualWidth, visualHeight));
         using (var layoutCanvas = new Canvas(appearance, pdfDoc))
         {
@@ -203,6 +226,13 @@ internal static class ITextAnnotationSaver
                 .SetMargin(0)
                 .SetPadding(2)
                 .SetMultipliedLeading(1.15f);
+
+            float lineThickness = Math.Max(0.7f, fontSize * 0.065f);
+            if (item.IsTextUnderline)
+                paragraph.SetUnderline(lineThickness, -fontSize * 0.14f);
+            if (item.IsStrikethrough)
+                paragraph.SetUnderline(lineThickness, fontSize * 0.30f);
+
             layoutCanvas.Add(paragraph);
         }
 
@@ -377,15 +407,34 @@ internal static class ITextAnnotationSaver
         return fallback;
     }
 
-    private static PdfFont LoadVietnameseFont(string? fontName)
+    private static PdfFont LoadVietnameseFont(string? fontName, bool isBold = false, bool isItalic = false)
     {
         string fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        string[] candidates = fontName?.ToLowerInvariant() switch
+        string[] candidates = (fontName?.ToLowerInvariant(), isBold, isItalic) switch
         {
-            "times new roman" => ["times.ttf", "arial.ttf"],
-            "calibri" => ["calibri.ttf", "arial.ttf"],
-            "tahoma" => ["tahoma.ttf", "arial.ttf"],
-            "segoe ui" => ["segoeui.ttf", "arial.ttf"],
+            ("times new roman", true, true) => ["timesbi.ttf", "arialbi.ttf", "times.ttf"],
+            ("times new roman", true, false) => ["timesbd.ttf", "arialbd.ttf", "times.ttf"],
+            ("times new roman", false, true) => ["timesi.ttf", "ariali.ttf", "times.ttf"],
+            ("times new roman", false, false) => ["times.ttf", "arial.ttf"],
+
+            ("calibri", true, true) => ["calibriz.ttf", "arialbi.ttf", "calibri.ttf"],
+            ("calibri", true, false) => ["calibrib.ttf", "arialbd.ttf", "calibri.ttf"],
+            ("calibri", false, true) => ["calibrii.ttf", "ariali.ttf", "calibri.ttf"],
+            ("calibri", false, false) => ["calibri.ttf", "arial.ttf"],
+
+            ("segoe ui", true, true) => ["segoeuiz.ttf", "arialbi.ttf", "segoeui.ttf"],
+            ("segoe ui", true, false) => ["segoeuib.ttf", "arialbd.ttf", "segoeui.ttf"],
+            ("segoe ui", false, true) => ["segoeuii.ttf", "ariali.ttf", "segoeui.ttf"],
+            ("segoe ui", false, false) => ["segoeui.ttf", "arial.ttf"],
+
+            ("tahoma", true, true) => ["arialbi.ttf", "tahomabd.ttf", "tahoma.ttf"],
+            ("tahoma", true, false) => ["tahomabd.ttf", "arialbd.ttf", "tahoma.ttf"],
+            ("tahoma", false, true) => ["ariali.ttf", "segoeuii.ttf", "tahoma.ttf"],
+            ("tahoma", false, false) => ["tahoma.ttf", "arial.ttf"],
+
+            (_, true, true) => ["arialbi.ttf", "segoeuiz.ttf", "arial.ttf"],
+            (_, true, false) => ["arialbd.ttf", "segoeuib.ttf", "arial.ttf"],
+            (_, false, true) => ["ariali.ttf", "segoeuii.ttf", "arial.ttf"],
             _ => ["arial.ttf", "segoeui.ttf", "tahoma.ttf"]
         };
 
@@ -396,6 +445,101 @@ internal static class ITextAnnotationSaver
                 return PdfFontFactory.CreateFont(fullPath, PdfEncodings.IDENTITY_H, PdfFontFactory.EmbeddingStrategy.PREFER_EMBEDDED);
         }
 
-        return PdfFontFactory.CreateFont(StandardFonts.HELVETICA);
+        string fallback = (isBold, isItalic) switch
+        {
+            (true, true) => StandardFonts.HELVETICA_BOLDOBLIQUE,
+            (true, false) => StandardFonts.HELVETICA_BOLD,
+            (false, true) => StandardFonts.HELVETICA_OBLIQUE,
+            _ => StandardFonts.HELVETICA
+        };
+        return PdfFontFactory.CreateFont(fallback);
     }
+    private static void AttachMetadata(PdfDocument pdfDoc, PdfDictionary annotDict, PdfAnnotationModel item)
+    {
+        var payload = new StudioAnnotationPayload(
+            item.Id,
+            item.Type,
+            item.Bounds,
+            item.QuadRects,
+            item.InkPoints,
+            item.TextContent,
+            item.ColorHex,
+            item.StrokeThickness,
+            item.FontName,
+            item.FontSize,
+            item.Opacity,
+            item.IsBold,
+            item.IsItalic,
+            item.IsTextUnderline,
+            item.IsStrikethrough);
+
+        string json = JsonSerializer.Serialize(payload);
+        annotDict.Put(StudioMetaKey, new PdfString(json, PdfEncodings.UNICODE_BIG));
+
+        if (item.Type == AnnotationType.Image && item.ImageBytes is { Length: > 0 })
+        {
+            var imgStream = new PdfStream(item.ImageBytes);
+            imgStream.SetCompressionLevel(CompressionConstants.DEFAULT_COMPRESSION);
+            imgStream.MakeIndirect(pdfDoc);
+            annotDict.Put(StudioImageKey, imgStream);
+        }
+    }
+
+    internal static PdfAnnotationModel? TryReadMetadata(PdfDictionary annotDict, int pageIndex)
+    {
+        PdfString? metaStr = annotDict.GetAsString(StudioMetaKey);
+        if (metaStr is null) return null;
+
+        try
+        {
+            var payload = JsonSerializer.Deserialize<StudioAnnotationPayload>(metaStr.ToUnicodeString());
+            if (payload is null) return null;
+
+            byte[]? imageBytes = null;
+            if (payload.Type == AnnotationType.Image)
+                imageBytes = annotDict.GetAsStream(StudioImageKey)?.GetBytes(true);
+
+            return new PdfAnnotationModel
+            {
+                Id = payload.Id,
+                PageIndex = pageIndex,
+                Type = payload.Type,
+                Bounds = payload.Bounds,
+                QuadRects = payload.QuadRects ?? [],
+                InkPoints = payload.InkPoints ?? [],
+                TextContent = payload.TextContent ?? string.Empty,
+                ImageBytes = imageBytes,
+                ColorHex = payload.ColorHex ?? "#FACC15",
+                StrokeThickness = payload.StrokeThickness,
+                FontName = payload.FontName ?? "Arial",
+                FontSize = payload.FontSize,
+                Opacity = payload.Opacity,
+                IsBold = payload.IsBold,
+                IsItalic = payload.IsItalic,
+                IsTextUnderline = payload.IsTextUnderline,
+                IsStrikethrough = payload.IsStrikethrough
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private sealed record StudioAnnotationPayload(
+        Guid Id,
+        AnnotationType Type,
+        PdfRect Bounds,
+        List<PdfRect> QuadRects,
+        List<PdfPoint> InkPoints,
+        string TextContent,
+        string ColorHex,
+        double StrokeThickness,
+        string FontName,
+        double FontSize,
+        double Opacity,
+        bool IsBold,
+        bool IsItalic,
+        bool IsTextUnderline,
+        bool IsStrikethrough);
 }
