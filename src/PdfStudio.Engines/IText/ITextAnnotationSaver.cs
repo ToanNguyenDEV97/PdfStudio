@@ -13,6 +13,7 @@ using iText.Layout;
 using iText.Layout.Element;
 using PdfStudio.Core.Models;
 using System.Text;
+using iText.IO.Image;
 
 namespace PdfStudio.Engines.IText;
 
@@ -49,6 +50,7 @@ internal static class ITextAnnotationSaver
                 AnnotationType.StickyNote => CreateStickyNoteAnnotation(pdfDoc, page, item),
                 AnnotationType.FreeText => CreateFreeTextAnnotation(pdfDoc, page, item),
                 AnnotationType.Ink => CreateInkAnnotation(pdfDoc, page, item),
+                AnnotationType.Image => CreateImageAnnotation(pdfDoc, page, item),
                 _ => null
             };
 
@@ -261,6 +263,34 @@ internal static class ITextAnnotationSaver
             canvas.LineTo(pdfPoints[i].X - rect.GetLeft(), pdfPoints[i].Y - rect.GetBottom());
         canvas.Stroke();
         canvas.RestoreState();
+
+        var annot = PdfAnnotation.MakeAnnotation(dict);
+        annot.SetNormalAppearance(appearance.GetPdfObject());
+        return annot;
+    }
+    private static PdfAnnotation? CreateImageAnnotation(PdfDocument pdfDoc, PdfPage page, PdfAnnotationModel item)
+    {
+        if (item.ImageBytes is not { Length: > 0 }) return null;
+
+        float visualWidth = (float)Math.Max(8, item.Bounds.Width);
+        float visualHeight = (float)Math.Max(8, item.Bounds.Height);
+        Rectangle pdfRect = ToPdfRect(page, new PdfRect(item.Bounds.X, item.Bounds.Y, visualWidth, visualHeight));
+
+        var dict = new PdfDictionary();
+        dict.Put(PdfName.Type, PdfName.Annot);
+        dict.Put(PdfName.Subtype, PdfName.Stamp);
+        dict.Put(PdfName.Rect, ToPdfArray(pdfRect));
+        dict.Put(new PdfName("Name"), new PdfName("PdfStudioImage"));
+        dict.Put(PdfName.F, new PdfNumber(4));
+
+        ImageData imageData = ImageDataFactory.Create(item.ImageBytes);
+        var appearance = new PdfFormXObject(new Rectangle(0, 0, visualWidth, visualHeight));
+        var canvas = new PdfCanvas(appearance, pdfDoc);
+        canvas.SaveState();
+        canvas.AddImageFittedIntoRectangle(imageData, new Rectangle(0, 0, visualWidth, visualHeight), false);
+        canvas.RestoreState();
+
+        ApplyAppearanceRotation(appearance, page.GetRotation(), visualWidth, visualHeight);
 
         var annot = PdfAnnotation.MakeAnnotation(dict);
         annot.SetNormalAppearance(appearance.GetPdfObject());

@@ -15,7 +15,9 @@
         Background="{StaticResource AppBackgroundBrush}"
         AllowDrop="True"
         Drop="Window_Drop"
-        StateChanged="Window_StateChanged">
+        StateChanged="Window_StateChanged"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="38"
@@ -223,19 +225,47 @@
                         BorderThickness="0,1,1,0">
                     <StackPanel Margin="0,10">
                         <!-- Nút Trang thu nhỏ -->
-                        <Button Style="{StaticResource FlatIconButtonStyle}"
-                                Margin="6,4" Width="34" Height="34"
+                        <Button Margin="6,4" Width="34" Height="34"
                                 Command="{Binding ShowThumbnailsPaneCommand}"
                                 ToolTip="Trang thu nhỏ (Thumbnails)">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
+                                                <Condition Binding="{Binding IsThumbnailsTabActive}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
+                                            <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                             <iconPacks:PackIconMaterial Kind="FileMultipleOutline" Width="18" Height="18" />
                         </Button>
+
                         <!-- Nút Mục lục (Bookmarks) -->
-                        <Button Style="{StaticResource FlatIconButtonStyle}"
-                                Margin="6,4" Width="34" Height="34"
+                        <Button Margin="6,4" Width="34" Height="34"
                                 Command="{Binding ShowBookmarksPaneCommand}"
                                 ToolTip="Mục lục (Bookmarks)">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
+                                                <Condition Binding="{Binding IsBookmarksTabActive}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
+                                            <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                             <iconPacks:PackIconMaterial Kind="BookmarkOutline" Width="18" Height="18" />
                         </Button>
+                        <!-- Các nút tính năng dự kiến cho bản sau -->
                         <Button Style="{StaticResource FlatIconButtonStyle}" Margin="6,4" Width="34" Height="34"
                                 IsEnabled="False" Opacity="0.4" ToolTip="Danh sách Bình luận (Sắp ra mắt)">
                             <iconPacks:PackIconMaterial Kind="Comment" Width="18" Height="18" Foreground="{StaticResource TextSecondaryBrush}" />

@@ -6,6 +6,7 @@ using PdfStudio.App.ViewModels;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace PdfStudio.App;
 
@@ -24,8 +25,10 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(MainViewModel.IsSearchBarVisible) && _viewModel.IsSearchBarVisible)
                 ViewportControl.FocusSearchInput();
-            else if (e.PropertyName == nameof(MainViewModel.ActiveTab))
-                await Dispatcher.InvokeAsync(ThumbnailSidebar.RequestVisibleThumbnails);
+            else if (e.PropertyName == nameof(MainViewModel.ActiveTab)
+                || (e.PropertyName == nameof(MainViewModel.IsBookmarksTabActive) && !_viewModel.IsBookmarksTabActive)
+                || (e.PropertyName == nameof(MainViewModel.IsLeftPaneVisible) && _viewModel.IsLeftPaneVisible && _viewModel.IsThumbnailsTabActive))
+                await Dispatcher.InvokeAsync(ThumbnailSidebar.RequestVisibleThumbnails, DispatcherPriority.Loaded);
         };
     }
 

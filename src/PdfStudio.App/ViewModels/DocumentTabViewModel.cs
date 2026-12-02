@@ -78,6 +78,11 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         FilePath = filePath;
         FileName = Path.GetFileName(filePath);
         Password = password;
+        if (Application.Current?.MainWindow is { } mainWindow)
+        {
+            double dpi = VisualTreeHelper.GetDpi(mainWindow).DpiScaleX;
+            if (dpi > 0.5) _currentDpiScale = dpi;
+        }
 
         _readerEngine = new MuPdfReaderEngine(filePath, password);
         TotalPages = _readerEngine.PageCount;
@@ -131,7 +136,12 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
     public void UpdateDpiScale(double dpiScale)
     {
-        if (dpiScale > 0.5) _currentDpiScale = dpiScale;
+        if (dpiScale <= 0.5 || Math.Abs(_currentDpiScale - dpiScale) < 0.01)
+            return;
+
+        _currentDpiScale = dpiScale;
+        if (!_disposed && Pages.Count > 0)
+            _ = RequestVisiblePagesAsync(_lastFirstVisible, _lastLastVisible, forceRerender: true);
     }
 
     public void NavigateToPage(int pageIndex)
@@ -200,7 +210,8 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         _renderCts = new CancellationTokenSource();
         var token = _renderCts.Token;
 
-        double targetScale = PdfPageViewModel.DipPerPoint * (ZoomPercent / 100.0) * _currentDpiScale;
+        double dpiScale = _currentDpiScale;
+        double targetScale = PdfPageViewModel.DipPerPoint * (ZoomPercent / 100.0) * dpiScale;
 
         for (int i = start; i <= end; i++)
         {
@@ -211,7 +222,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
             bool needsRender = forceRerender
                 || pageVm.PageImage is null
-                || Math.Abs(pageVm.RenderedScale - targetScale) > 0.05;
+                || Math.Abs(pageVm.RenderedScale - targetScale) > 0.01;
 
             if (!needsRender || !_renderingPages.Add(i))
                 continue;
@@ -223,7 +234,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
                 {
                     if (token.IsCancellationRequested || _disposed) return null;
                     RenderedPageResult raw = _readerEngine.RenderPage(pageIndex, targetScale);
-                    return CreateFrozenBitmap(raw);
+                    return CreateFrozenBitmap(raw, dpiScale);
                 }, token);
 
                 if (bitmap is not null && !token.IsCancellationRequested && !_disposed)
@@ -293,10 +304,11 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static BitmapSource CreateFrozenBitmap(RenderedPageResult raw)
+    private static BitmapSource CreateFrozenBitmap(RenderedPageResult raw, double dpiScale = 1.0)
     {
+        double dpi = 96.0 * Math.Max(1.0, dpiScale);
         var bmp = BitmapSource.Create(
-            raw.Width, raw.Height, 96, 96,
+            raw.Width, raw.Height, dpi, dpi,
             PixelFormats.Bgra32, null, raw.BgraPixels, raw.Stride);
         bmp.Freeze();
         return bmp;

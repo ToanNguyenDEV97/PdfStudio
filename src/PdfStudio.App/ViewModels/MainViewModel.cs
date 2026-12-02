@@ -10,6 +10,9 @@ using PdfStudio.Core.Models;
 using PdfStudio.Engines.IText;
 using PdfStudio.Core;
 using PdfStudio.App.Views;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace PdfStudio.App.ViewModels;
 
@@ -450,6 +453,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ShowThumbnailsPane()
     {
+        if (IsLeftPaneVisible && !IsBookmarksTabActive)
+        {
+            IsLeftPaneVisible = false;
+            return;
+        }
+
         IsLeftPaneVisible = true;
         IsBookmarksTabActive = false;
     }
@@ -457,6 +466,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ShowBookmarksPane()
     {
+        if (IsLeftPaneVisible && IsBookmarksTabActive)
+        {
+            IsLeftPaneVisible = false;
+            return;
+        }
+
         IsLeftPaneVisible = true;
         IsBookmarksTabActive = true;
     }
@@ -522,7 +537,14 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand] private void ApplyPropertiesToSelection() => ActiveTab?.ApplyPropertiesToSelectedAnnotation();
     [RelayCommand] private void Undo() => ActiveTab?.UndoManager.Undo();
     [RelayCommand] private void Redo() => ActiveTab?.UndoManager.Redo();
-    [RelayCommand] private void DeleteSelectedAnnotation() => ActiveTab?.DeleteSelectedAnnotation();
+    [RelayCommand]
+    private void DeleteSelectedAnnotation()
+    {
+        if (Keyboard.FocusedElement is TextBoxBase or PasswordBox)
+            return;
+
+        ActiveTab?.DeleteSelectedAnnotation();
+    }
 
     // =========================================================
     // 4. TỔ CHỨC TRANG & BẢO MẬT (ITEXT / QPDF)
