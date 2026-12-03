@@ -14,6 +14,9 @@ public interface IPdfWriterEngine
     void AddAttachment(string inputPath, string outputPath, string attachmentFilePath, string? description = null, string? password = null);
     void RemoveAttachment(string inputPath, string outputPath, string keyName, string? password = null);
     void ApplyRedactions(string inputPath, string outputPath, RedactionOptions options, string? password = null);
+    IReadOnlyList<InstalledCertificateInfo> GetInstalledCertificates();
+    void CreateTestPfxCertificate(string outputPfxPath, string commonName, string password);
+    void SignDocument(string inputPath, string outputPath, DigitalSignatureOptions options, string? pdfPassword = null);
     void ProtectWithPassword(
         string inputPath,
         string outputPath,

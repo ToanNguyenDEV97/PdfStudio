@@ -166,6 +166,17 @@ public sealed class ITextWriterEngine : IPdfWriterEngine
         EnsureDistinctPaths(inputPath, outputPath);
         ITextRedactionApplier.Apply(inputPath, outputPath, options, password);
     }
+    public IReadOnlyList<InstalledCertificateInfo> GetInstalledCertificates() =>
+        ITextDigitalSigner.GetWindowsCertificates();
+
+    public void CreateTestPfxCertificate(string outputPfxPath, string commonName, string password) =>
+        ITextDigitalSigner.CreateSelfSignedPfx(outputPfxPath, commonName, password);
+
+    public void SignDocument(string inputPath, string outputPath, DigitalSignatureOptions options, string? pdfPassword = null)
+    {
+        EnsureDistinctPaths(inputPath, outputPath);
+        ITextDigitalSigner.Sign(inputPath, outputPath, options, pdfPassword);
+    }
 
     private static PdfReader CreateReader(string path, string? password = null)
     {

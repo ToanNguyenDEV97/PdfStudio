@@ -100,9 +100,12 @@
                         </StackPanel>
                     </Button>
 
-                    <Button Style="{StaticResource RibbonLargeButtonStyle}" IsEnabled="False" Opacity="0.45" ToolTip="Sắp ra mắt">
+                    <Button Style="{StaticResource RibbonLargeButtonStyle}"
+                            Command="{Binding InsertSignatureCommand}"
+                            IsEnabled="{Binding HasActiveTab}"
+                            ToolTip="Tạo, tải ảnh hoặc chọn chữ ký điện tử">
                         <StackPanel HorizontalAlignment="Center">
-                            <iconPacks:PackIconMaterial Kind="Pen" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#0284C7" />
+                            <iconPacks:PackIconMaterial Kind="DrawPen" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#0284C7" />
                             <TextBlock Text="Ký tên" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -252,7 +255,10 @@
                             <TextBlock Text="Che phủ" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <Button Style="{StaticResource RibbonLargeButtonStyle}" IsEnabled="False" Opacity="0.45" ToolTip="Sắp ra mắt">
+                    <Button Style="{StaticResource RibbonLargeButtonStyle}"
+                            Command="{Binding SignDocumentDigitallyCommand}"
+                            IsEnabled="{Binding HasActiveTab}"
+                            ToolTip="Ký số mật mã bằng chứng thư (.pfx / .p12) hoặc USB Token">
                         <StackPanel HorizontalAlignment="Center">
                             <iconPacks:PackIconMaterial Kind="Certificate" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#2563EB" />
                             <TextBlock Text="Ký số" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />

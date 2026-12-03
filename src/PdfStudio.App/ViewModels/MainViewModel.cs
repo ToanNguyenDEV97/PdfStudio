@@ -1021,6 +1021,55 @@ public partial class MainViewModel : ObservableObject
             AppDialog.Error($"Không thể xử lý đóng dấu tệp PDF.\nChi tiết: {ex.Message}", "Lỗi đóng dấu");
         }
     }
+    [RelayCommand]
+    private async Task SignDocumentDigitallyAsync()
+    {
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        if (!await EnsureTabSavedIfDirtyAsync(tab, "ký số tài liệu")) return;
+
+        var dialog = new DigitalSignatureDialog(_writerEngine, tab.TotalPages, tab.CurrentPage)
+        {
+            Owner = Application.Current.MainWindow
+        };
+
+        if (dialog.ShowDialog() != true || dialog.ResultOptions is null)
+            return;
+
+        var saveDialog = new SaveFileDialog
+        {
+            Title = "Lưu tệp PDF đã ký số",
+            Filter = "PDF Files (*.pdf)|*.pdf",
+            FileName = $"{Path.GetFileNameWithoutExtension(tab.FileName)}_daky.pdf"
+        };
+
+        if (saveDialog.ShowDialog() != true) return;
+
+        var options = dialog.ResultOptions;
+        string sourcePath = tab.FilePath;
+        string outputPath = saveDialog.FileName;
+        string? currentPassword = tab.Password;
+
+        try
+        {
+            bool completed = await RunBusyAsync("Đang ký số tài liệu PDF (SHA-256)...", () =>
+                Task.Run(() => _writerEngine.SignDocument(sourcePath, outputPath, options, currentPassword)));
+
+            if (completed)
+            {
+                AppDialog.Success(
+                    "Đã ký số tài liệu PDF thành công.\nBạn có thể kiểm tra thông tin chữ ký trong Adobe Acrobat hoặc Foxit Reader.",
+                    "Ký số PDF");
+                OpenDocumentFromPath(outputPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error(
+                $"Không thể ký số tệp PDF.\nVui lòng kiểm tra lại mật khẩu chứng thư số (.pfx) hoặc kết nối USB Token.\n\nChi tiết: {ex.Message}",
+                "Lỗi ký số");
+        }
+    }
 
     private static List<int> ParsePageRanges(string input, int maxPage)
     {
