@@ -1253,10 +1253,10 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         if (pageIndex < 0 || pageIndex >= Pages.Count) return null;
         var page = Pages[pageIndex];
 
-        // Nếu vùng chữ này đã có khung sửa -> chọn và mở sửa lại thay vì tạo trùng
+        // >>> Kiểm tra giao nhau (overlap) để không bao giờ tạo 2 khung đè lên cùng một vùng chữ
         var existing = page.TextEdits.FirstOrDefault(t =>
-            Math.Abs(t.OriginalBounds.X - originalBounds.X) < 6
-            && Math.Abs(t.OriginalBounds.Y - originalBounds.Y) < 6);
+            RectsOverlap(t.OriginalBounds, originalBounds)
+            || RectsOverlap(new PdfRect(t.X, t.Y, t.Width, t.Height), originalBounds));
         if (existing is not null)
         {
             BeginEditTextEdit(existing);
@@ -1291,6 +1291,11 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
         return item;
     }
+    private static bool RectsOverlap(PdfRect a, PdfRect b) =>
+        a.X < b.X + b.Width
+        && a.X + a.Width > b.X
+        && a.Y < b.Y + b.Height
+        && a.Y + a.Height > b.Y;
 
     public void RecordTextEditMove(TextEditItemViewModel item, double oldX, double oldY, double newX, double newY)
     {
@@ -1423,4 +1428,33 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         Pages.SelectMany(p => p.TextEdits)
             .Select(t => t.ToPatch())
             .ToList();
+    public BitmapSource? RenderPageForPrint(int pageIndex, double dpi = 240.0)
+    {
+        if (pageIndex < 0 || pageIndex >= Pages.Count)
+            return null;
+
+        var page = Pages[pageIndex];
+        double scale = dpi / 72.0;
+
+        // Giới hạn cạnh lớn nhất ~3400px để tránh tràn bộ nhớ với trang khổ rộng A0/CAD
+        double maxPts = Math.Max(page.WidthPoints, page.HeightPoints);
+        if (maxPts * scale > 3400.0 && maxPts > 0)
+            scale = Math.Clamp(3400.0 / maxPts, 1.0, 6.0);
+
+        // Thay _readerEngine bằng tên biến IPdfReaderEngine thực tế trong DocumentTabViewModel nếu bạn đặt khác (ví dụ _engine)
+        var rendered = _readerEngine.RenderPage(pageIndex, scale);
+
+        var bmp = BitmapSource.Create(
+            rendered.Width,
+            rendered.Height,
+            96,
+            96,
+            System.Windows.Media.PixelFormats.Bgra32,
+            null,
+            rendered.BgraPixels,
+            rendered.Stride);
+
+        bmp.Freeze();
+        return bmp;
+    }
 }

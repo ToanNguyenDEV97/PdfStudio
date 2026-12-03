@@ -77,6 +77,22 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isBusy;
+    [ObservableProperty]
+    private bool _isModalOverlayVisible;
+
+    private bool? ShowDimmedDialog(Window dialog)
+    {
+        dialog.Owner = Application.Current.MainWindow;
+        IsModalOverlayVisible = true;
+        try
+        {
+            return dialog.ShowDialog();
+        }
+        finally
+        {
+            IsModalOverlayVisible = false;
+        }
+    }
 
     [ObservableProperty]
     private string _busyMessage = "Đang xử lý...";
@@ -438,7 +454,38 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand] private void ToggleLeftPane() => IsLeftPaneVisible = !IsLeftPaneVisible;
     [RelayCommand] private void ToggleRightPane() => IsRightPaneVisible = !IsRightPaneVisible;
     [RelayCommand] private void CopySelection() => ActiveTab?.CopySelectedText();
-    [RelayCommand] private void PrintDocument() => ActiveTab?.PrintDocument();
+    [RelayCommand]
+    private async Task PrintDocumentAsync()
+    {
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        tab.CommitActiveFreeTextEdit();
+        tab.CommitActiveTextEdit();
+
+        var dialog = new PrintOptionsDialog(tab);
+        if (ShowDimmedDialog(dialog) != true || dialog.ResultOptions is null)
+            return;
+
+        var options = dialog.ResultOptions;
+
+        try
+        {
+            BusyMessage = $"Đang gửi tài liệu \"{tab.FileName}\" tới máy in...";
+            IsBusy = true;
+
+            await Application.Current.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+
+            PdfPrintService.Print(tab, options);
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"Không thể in tài liệu.\nChi tiết: {ex.Message}", "Lỗi in ấn");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
     [RelayCommand] private void PreviousPage() => ActiveTab?.GoToPreviousPage();
     [RelayCommand] private void NextPage() => ActiveTab?.GoToNextPage();
     [RelayCommand] private void FitWidth() => ActiveTab?.RequestFitWidth();

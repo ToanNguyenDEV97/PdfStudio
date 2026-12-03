@@ -3,12 +3,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using PdfStudio.App.ViewModels;
-using PdfStudio.Core.Models;
-using PdfStudio.App.Views;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using PdfStudio.App.Services;
-using System.Windows.Media.Imaging;
+using PdfStudio.App.ViewModels;
+using PdfStudio.App.Views;
+using PdfStudio.Core.Models;
+
 namespace PdfStudio.App.Controls;
 
 public partial class PdfViewportControl : UserControl
@@ -18,11 +19,13 @@ public partial class PdfViewportControl : UserControl
     private Point _resizeStartPoint;
     private double _resizeStartW;
     private double _resizeStartH;
+
     // Trạng thái Vẽ tự do (Ink)
     private bool _isDrawingInk;
     private int _inkPageIndex = -1;
     private Polyline? _activeInkPolyline;
     private readonly List<PdfPoint> _activeInkPoints = [];
+
     // Trạng thái khoanh vùng Che phủ (Redaction)
     private bool _isDrawingRedaction;
     private int _redactionPageIndex = -1;
@@ -197,9 +200,9 @@ public partial class PdfViewportControl : UserControl
     }
 
     // =========================================================
-    // CHỌN CHỮ BÔI ĐEN TRỰC TIẾP TRÊN TRANG PDF
+    // CHỌN CHỮ, GHI CHÚ, CHE PHỦ & SỬA VĂN BẢN TRÊN TRANG PDF
     // =========================================================
- private async void PageOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private async void PageOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         var mainVm = GetMainVm();
         if (_currentTab is null || mainVm is null || IsHandModeActive()) return;
@@ -208,6 +211,9 @@ public partial class PdfViewportControl : UserControl
         Point pt = e.GetPosition(canvas);
         if (_currentTab.CommitActiveFreeTextEdit())
             return;
+        if (_currentTab.CommitActiveTextEdit())
+            return;
+
         _currentTab.SelectTextEdit(null);
         _currentTab.ClearSelection();
         _currentTab.SelectAnnotation(null);
@@ -292,15 +298,16 @@ public partial class PdfViewportControl : UserControl
                 canvas.CaptureMouse();
                 break;
             }
+            // >>> [BƯỚC 4] Truyền pageVm vào FindEditableTextSegment để lọc bỏ chữ bị phủ trắng
             case ViewerToolMode.EditText:
             {
                 var chars = await _currentTab.GetPageCharsAsync(pageIndex);
                 if (chars.Count == 0) return;
 
-                var segment = FindEditableTextSegment(chars, pt);
+                var pageVm = _currentTab.Pages[pageIndex];
+                var segment = FindEditableTextSegment(chars, pt, pageVm);
                 if (segment is null) return;
 
-                var pageVm = _currentTab.Pages[pageIndex];
                 string bgHex = SampleBackgroundHex(pageVm, segment.Value.Bounds);
 
                 _currentTab.TryStartEditTextSegment(
@@ -486,7 +493,6 @@ public partial class PdfViewportControl : UserControl
         _currentTab.SelectAnnotation(annot);
         e.Handled = true;
 
-        // Nháy đúp để sửa chữ của Sticky Note hoặc FreeText
         if (e.ClickCount == 2)
         {
             if (annot.IsFreeText)
@@ -504,7 +510,6 @@ public partial class PdfViewportControl : UserControl
             }
         }
 
-        // Cho phép kéo di chuyển đối tượng
         _draggingPageCanvas = FindAncestorPageCanvas(el);
         if (_draggingPageCanvas is null) return;
 
@@ -537,6 +542,7 @@ public partial class PdfViewportControl : UserControl
         _draggingAnnotation = null;
         _draggingPageCanvas = null;
     }
+
     private void InlineFreeTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (sender is TextBox tb && tb.IsVisible)
@@ -583,6 +589,7 @@ public partial class PdfViewportControl : UserControl
         }
         return null;
     }
+
     private void ContextCopy_Click(object sender, RoutedEventArgs e) =>
         _currentTab?.CopySelectedText();
 
@@ -596,14 +603,13 @@ public partial class PdfViewportControl : UserControl
             var b = chars[i].Bounds;
             if (b.Width <= 0 || chars[i].Character == '\n') continue;
 
-            // Khớp chính xác bên trong khung ký tự
             if (pt.X >= b.X && pt.X <= b.X + b.Width && pt.Y >= b.Y && pt.Y <= b.Y + b.Height)
                 return i;
 
             double cx = b.X + b.Width / 2.0;
             double cy = b.Y + b.Height / 2.0;
             double dx = pt.X - cx;
-            double dy = (pt.Y - cy) * 2.5; // Ưu tiên ký tự nằm cùng hàng ngang
+            double dy = (pt.Y - cy) * 2.5;
             double distSq = dx * dx + dy * dy;
 
             if (distSq < bestDistSq)
@@ -684,6 +690,7 @@ public partial class PdfViewportControl : UserControl
 
         _ = _currentTab.RequestVisiblePagesAsync(firstVisible, lastVisible);
     }
+
     private void ResizeHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement handle || handle.DataContext is not AnnotationItemViewModel annot)
@@ -773,8 +780,9 @@ public partial class PdfViewportControl : UserControl
         }
         return null;
     }
+
     // =========================================================
-    // SỬA VĂN BẢN GỐC (TÁCH DÒNG, LẤY MẪU MÀU NỀN & TƯƠNG TÁC)
+    // SỬA VĂN BẢN GỐC (TÁCH DÒNG, LẤY MẪU MÀU NỀN & SMART SNAP)
     // =========================================================
     private readonly record struct DetectedTextSegment(
         PdfRect Bounds,
@@ -784,7 +792,11 @@ public partial class PdfViewportControl : UserControl
         bool IsBold,
         bool IsItalic);
 
-    private static DetectedTextSegment? FindEditableTextSegment(IReadOnlyList<PageCharInfo> chars, Point clickPt)
+    // >>> [BƯỚC 4] Duyệt ngược từ lớp mới nhất + kiểm tra có nét mực thật tại điểm bấm
+    private static DetectedTextSegment? FindEditableTextSegment(
+        IReadOnlyList<PageCharInfo> chars,
+        Point clickPt,
+        PdfPageViewModel pageVm)
     {
         var segments = new List<List<PageCharInfo>>();
         var current = new List<PageCharInfo>();
@@ -831,9 +843,13 @@ public partial class PdfViewportControl : UserControl
             double maxX = visible.Max(c => c.Bounds.X + c.Bounds.Width);
             double maxY = visible.Max(c => c.Bounds.Y + c.Bounds.Height);
 
-            if (clickPt.X >= minX - 6 && clickPt.X <= maxX + 6
-                && clickPt.Y >= minY - 4 && clickPt.Y <= maxY + 4)
+            if (clickPt.X >= minX - 4 && clickPt.X <= maxX + 4
+                && clickPt.Y >= minY - 2 && clickPt.Y <= maxY + 2)
             {
+                var segBounds = new PdfRect(minX, minY, Math.Max(10, maxX - minX), Math.Max(10, maxY - minY));
+                if (!HasVisibleInkAroundClick(pageVm, segBounds, clickPt))
+                    continue;
+
                 string rawText = string.Concat(seg.Select(c => c.Character)).Trim();
                 if (string.IsNullOrEmpty(rawText)) continue;
 
@@ -842,7 +858,7 @@ public partial class PdfViewportControl : UserControl
 
                 double fontSize = sampleSet
                     .Select(c => c.FontSize)
-                    .OrderBy(s => s)
+                    .OrderBy(sz => sz)
                     .ElementAt(sampleSet.Count / 2);
 
                 string dominantRawFont = sampleSet
@@ -852,7 +868,7 @@ public partial class PdfViewportControl : UserControl
 
                 var (mappedFont, isBold, isItalic) = MapPdfFontInfo(dominantRawFont);
                 return new DetectedTextSegment(
-                    new PdfRect(minX, minY, Math.Max(10, maxX - minX), Math.Max(10, maxY - minY)),
+                    segBounds,
                     rawText,
                     mappedFont,
                     Math.Clamp(fontSize, 7, 72),
@@ -862,6 +878,66 @@ public partial class PdfViewportControl : UserControl
         }
 
         return null;
+    }
+
+    // >>> [BƯỚC 4] Kiểm tra xem tại vị trí bấm có nét chữ hiển thị thực tế hay đã bị phủ trắng
+    private static bool HasVisibleInkAroundClick(PdfPageViewModel pageVm, PdfRect segBounds, Point clickPt)
+    {
+        try
+        {
+            if (pageVm.PageImage is not BitmapSource bmp
+                || pageVm.WidthPoints <= 0
+                || pageVm.HeightPoints <= 0
+                || bmp.Format.BitsPerPixel != 32)
+            {
+                return true;
+            }
+
+            double sx = bmp.PixelWidth / pageVm.WidthPoints;
+            double sy = bmp.PixelHeight / pageVm.HeightPoints;
+
+            double bandLeft = Math.Max(segBounds.X, clickPt.X - 22);
+            double bandRight = Math.Min(segBounds.X + segBounds.Width, clickPt.X + 22);
+            double bandTop = Math.Max(segBounds.Y, clickPt.Y - 5);
+            double bandBottom = Math.Min(segBounds.Y + segBounds.Height, clickPt.Y + 5);
+
+            int x0 = Math.Clamp((int)Math.Floor(bandLeft * sx), 0, bmp.PixelWidth - 1);
+            int x1 = Math.Clamp((int)Math.Ceiling(bandRight * sx), 0, bmp.PixelWidth - 1);
+            int y0 = Math.Clamp((int)Math.Floor(bandTop * sy), 0, bmp.PixelHeight - 1);
+            int y1 = Math.Clamp((int)Math.Ceiling(bandBottom * sy), 0, bmp.PixelHeight - 1);
+
+            int w = x1 - x0 + 1;
+            int h = y1 - y0 + 1;
+            if (w <= 0 || h <= 0) return false;
+
+            int stride = w * 4;
+            byte[] pixels = new byte[stride * h];
+            bmp.CopyPixels(new Int32Rect(x0, y0, w, h), pixels, stride, 0);
+
+            int minLum = 255;
+            int maxLum = 0;
+
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                byte a = pixels[i + 3];
+                int r = a < 180 ? 255 : pixels[i + 2];
+                int g = a < 180 ? 255 : pixels[i + 1];
+                int b = a < 180 ? 255 : pixels[i];
+                int lum = (r * 299 + g * 587 + b * 114) / 1000;
+
+                if (lum < minLum) minLum = lum;
+                if (lum > maxLum) maxLum = lum;
+
+                if (maxLum - minLum >= 36)
+                    return true;
+            }
+
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static (string Family, bool IsBold, bool IsItalic) MapPdfFontInfo(string pdfFontName)
@@ -946,7 +1022,6 @@ public partial class PdfViewportControl : UserControl
             byte g = gList[gList.Count / 2];
             byte b = bList[bList.Count / 2];
 
-            // Khử nhiễu nhẹ gần màu trắng để nền tài liệu trắng sạch hoàn toàn
             if (r >= 246 && g >= 246 && b >= 246)
                 return "#FFFFFF";
 
@@ -958,14 +1033,16 @@ public partial class PdfViewportControl : UserControl
         }
     }
 
+    // >>> [BƯỚC 4] Đặt e.Handled = true trước để click không bị xuyên xuống nền trang
     private void TextEdit_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_currentTab is null || IsHandModeActive()) return;
         if (sender is not FrameworkElement el || el.DataContext is not TextEditItemViewModel item) return;
+
+        e.Handled = true;
         if (item.IsEditing) return;
 
         _currentTab.SelectTextEdit(item);
-        e.Handled = true;
 
         if (e.ClickCount == 2)
         {
@@ -1004,7 +1081,6 @@ public partial class PdfViewportControl : UserControl
         // Giữ phím Alt nếu muốn kéo tự do không hút lề
         if ((Keyboard.Modifiers & ModifierKeys.Alt) == 0)
         {
-            // 1. Hút vào chính giữa trang theo chiều ngang
             double pageCenterX = pageW / 2.0;
             double itemCenterX = newX + itemW / 2.0;
             if (Math.Abs(itemCenterX - pageCenterX) <= snapThreshold)
@@ -1014,7 +1090,6 @@ public partial class PdfViewportControl : UserControl
             }
             else if (_currentTab is not null && _draggingTextEdit.PageIndex >= 0 && _draggingTextEdit.PageIndex < _currentTab.Pages.Count)
             {
-                // 2. Hút thẳng lề trái hoặc giữa với các khung chữ khác trên cùng trang
                 var peers = _currentTab.Pages[_draggingTextEdit.PageIndex].TextEdits
                     .Where(t => !ReferenceEquals(t, _draggingTextEdit));
 
@@ -1036,7 +1111,6 @@ public partial class PdfViewportControl : UserControl
                 }
             }
 
-            // 3. Hút vào chính giữa trang theo chiều dọc
             double pageCenterY = pageH / 2.0;
             double itemCenterY = newY + itemH / 2.0;
             if (Math.Abs(itemCenterY - pageCenterY) <= snapThreshold)

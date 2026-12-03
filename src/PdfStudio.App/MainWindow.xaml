@@ -75,8 +75,21 @@
     </Window.InputBindings>
 
     <Border x:Name="RootBorder" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1">
-        <Grid>
+        <Grid ClipToBounds="True">
             <DockPanel LastChildFill="True">
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsModalOverlayVisible}" Value="True">
+                                <Setter Property="Effect">
+                                    <Setter.Value>
+                                        <BlurEffect Radius="5" RenderingBias="Performance" />
+                                    </Setter.Value>
+                                </Setter>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
                 <!-- THANH TIÊU ĐỀ + QUICK ACCESS -->
                 <Grid DockPanel.Dock="Top" Height="38" Background="{StaticResource AppBackgroundBrush}">
                     <Grid.ColumnDefinitions>
@@ -505,6 +518,11 @@
                     Visibility="{Binding IsRightPaneVisible, Converter={StaticResource BoolToVis}}" />
             </Grid>
             </DockPanel>
+            <!-- LỚP PHỦ LÀM TỐI NỀN KHI MỞ HỘP THOẠI -->
+            <Border Background="#590F172A"
+                    Panel.ZIndex="990"
+                    WindowChrome.IsHitTestVisibleInChrome="True"
+                    Visibility="{Binding IsModalOverlayVisible, Converter={StaticResource BoolToVis}}" />
             <!-- LỚP PHỦ CHỜ (BUSY OVERLAY) -->
             <Grid Background="#660F172A"
                   Panel.ZIndex="999"

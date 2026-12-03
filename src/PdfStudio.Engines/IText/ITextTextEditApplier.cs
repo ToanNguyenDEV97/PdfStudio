@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using iText.IO.Font;
 using iText.IO.Font.Constants;
 using iText.Kernel.Colors;
@@ -11,8 +12,26 @@ using ITextRect = iText.Kernel.Geom.Rectangle;
 
 namespace PdfStudio.Engines.IText;
 
+internal sealed record PdfTextMaskEntry(double X, double Y, double W, double H, int CutIndex, int Rotation);
+
 internal static class ITextTextEditApplier
 {
+    internal static readonly PdfName TextMasksKey = new("PdfStudioTextMasks");
+
+    internal static List<PdfTextMaskEntry> ReadPageMasks(PdfPage page)
+    {
+        try
+        {
+            string? json = page.GetPdfObject().GetAsString(TextMasksKey)?.ToUnicodeString();
+            if (string.IsNullOrWhiteSpace(json)) return [];
+            return JsonSerializer.Deserialize<List<PdfTextMaskEntry>>(json) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
     public static void Apply(
         string inputPath,
         string outputPath,
@@ -24,6 +43,10 @@ internal static class ITextTextEditApplier
             File.Copy(inputPath, outputPath, overwrite: true);
             return;
         }
+
+        // >>> Đếm số ký tự gốc hiện có trên các trang sắp sửa trước khi ghi đè
+        var editedPageIndices = edits.Select(e => e.PageIndex).Distinct().ToList();
+        var letterCounts = GetPageLetterCounts(inputPath, password, editedPageIndices);
 
         using var reader = CreateReader(inputPath, password);
         using var writer = new PdfWriter(outputPath, CreateWriterProperties(password));
@@ -44,6 +67,10 @@ internal static class ITextTextEditApplier
             bool swapped = rot == 90 || rot == 270;
             double visualH = swapped ? crop.GetWidth() : crop.GetHeight();
 
+            // >>> [VỊ TRÍ 1] Lấy danh sách vùng che cũ của trang trước khi vẽ
+            var existingMasks = ReadPageMasks(page);
+            int cutIndex = letterCounts.TryGetValue(pageIndex, out int cnt) ? cnt : 0;
+
             var pdfCanvas = new PdfCanvas(page, wrapOldContent: true);
             pdfCanvas.SaveState();
             ApplyVisualRotationTransform(pdfCanvas, crop, rot);
@@ -60,6 +87,18 @@ internal static class ITextTextEditApplier
                 pdfCanvas.SetFillColor(new DeviceRgb(bgR, bgG, bgB));
                 pdfCanvas.Rectangle(origLeft, origBottom, origW, origH);
                 pdfCanvas.Fill();
+
+                // >>> [VỊ TRÍ 2] Lưu vùng vừa che vào existingMasks để ẩn chữ cũ ở lần sửa sau
+                if (cutIndex > 0)
+                {
+                    existingMasks.Add(new PdfTextMaskEntry(
+                        edit.OriginalBounds.X - 4.0,
+                        edit.OriginalBounds.Y - 3.0,
+                        edit.OriginalBounds.Width + 14.0,
+                        edit.OriginalBounds.Height + 7.0,
+                        cutIndex,
+                        rot));
+                }
 
                 if (string.IsNullOrEmpty(edit.NewText))
                     continue;
@@ -126,7 +165,44 @@ internal static class ITextTextEditApplier
             }
 
             pdfCanvas.RestoreState();
+
+            // >>> [VỊ TRÍ 3] Ghi danh sách vùng che vào metadata của trang PDF
+            if (existingMasks.Count > 0)
+                page.GetPdfObject().Put(TextMasksKey, new PdfString(JsonSerializer.Serialize(existingMasks)));
         }
+    }
+
+    private static Dictionary<int, int> GetPageLetterCounts(string inputPath, string? password, IEnumerable<int> pageIndices)
+    {
+        var counts = new Dictionary<int, int>();
+        try
+        {
+            byte[]? decrypted = null;
+            if (!string.IsNullOrEmpty(password))
+            {
+                using var ms = new MemoryStream();
+                using (var r = CreateReader(inputPath, password))
+                using (var w = new PdfWriter(ms))
+                {
+                    w.SetCloseStream(false);
+                    using var d = new PdfDocument(r, w);
+                }
+                decrypted = ms.ToArray();
+            }
+
+            using var pigDoc = decrypted is not null
+                ? UglyToad.PdfPig.PdfDocument.Open(decrypted)
+                : UglyToad.PdfPig.PdfDocument.Open(inputPath);
+
+            foreach (int pageIndex in pageIndices)
+            {
+                if (pageIndex >= 0 && pageIndex < pigDoc.NumberOfPages)
+                    counts[pageIndex] = pigDoc.GetPage(pageIndex + 1).Letters.Count;
+            }
+        }
+        catch { }
+
+        return counts;
     }
 
     private static void ApplyVisualRotationTransform(PdfCanvas canvas, ITextRect crop, int rot)

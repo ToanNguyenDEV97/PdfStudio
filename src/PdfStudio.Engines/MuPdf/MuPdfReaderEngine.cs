@@ -18,6 +18,7 @@ using ITextPdfName = iText.Kernel.Pdf.PdfName;
 using ITextPdfNumber = iText.Kernel.Pdf.PdfNumber;
 using ITextPdfObject = iText.Kernel.Pdf.PdfObject;
 using ITextPdfOutline = iText.Kernel.Pdf.PdfOutline;
+
 namespace PdfStudio.Engines.MuPdf;
 
 public sealed class MuPdfReaderEngine : IPdfReaderEngine
@@ -32,6 +33,9 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
     private readonly List<PdfAnnotationModel> _editableAnnotations = [];
     private readonly List<PdfAttachmentItem> _attachments = [];
     private readonly List<PdfExternalComment> _externalComments = [];
+
+    // >>> [1] Cache lưu tọa độ các vùng chữ cũ đã bị che khi sửa văn bản
+    private readonly Dictionary<int, List<PdfTextMaskEntry>> _pageTextMasks = [];
 
     public IReadOnlyList<PdfAttachmentItem> GetAttachments() => _attachments;
     public IReadOnlyList<PdfExternalComment> GetExternalComments() => _externalComments;
@@ -48,11 +52,15 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
             throw new FileNotFoundException("Không tìm thấy tệp PDF.", filePath);
 
         FilePath = filePath;
-        (_decryptedBytes, var loadedAnnotations, _watermarkOptions, var loadedAttachments, var loadedExternalComments) =
+
+        // >>> [2] Nhận thêm loadedTextMasks từ PreparePdfAndLoadAnnotations
+        (_decryptedBytes, var loadedAnnotations, _watermarkOptions, var loadedAttachments, var loadedExternalComments, var loadedTextMasks) =
             PreparePdfAndLoadAnnotations(filePath, password);
         _editableAnnotations.AddRange(loadedAnnotations);
         _attachments.AddRange(loadedAttachments);
         _externalComments.AddRange(loadedExternalComments);
+        foreach (var kv in loadedTextMasks)
+            _pageTextMasks[kv.Key] = kv.Value;
 
         try
         {
@@ -73,17 +81,20 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         }
     }
 
+    // >>> [3] Bổ sung PageTextMasks vào kiểu trả về và đọc metadata vùng che trên từng trang
     private static (
         byte[]? CleanPdfBytes,
         List<PdfAnnotationModel> EditableAnnotations,
         WatermarkOptions? Watermark,
         List<PdfAttachmentItem> Attachments,
-        List<PdfExternalComment> ExternalComments)
+        List<PdfExternalComment> ExternalComments,
+        Dictionary<int, List<PdfTextMaskEntry>> PageTextMasks)
     PreparePdfAndLoadAnnotations(string filePath, string? password)
     {
         var loaded = new List<PdfAnnotationModel>();
         var attachments = new List<PdfAttachmentItem>();
         var externalComments = new List<PdfExternalComment>();
+        var pageTextMasks = new Dictionary<int, List<PdfTextMaskEntry>>();
         WatermarkOptions? watermark = null;
 
         var readerProps = new ITextReaderProperties();
@@ -107,6 +118,10 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                     for (int p = 1; p <= checkDoc.GetNumberOfPages(); p++)
                     {
                         var page = checkDoc.GetPage(p);
+                        var masks = ITextTextEditApplier.ReadPageMasks(page);
+                        if (masks.Count > 0)
+                            pageTextMasks[p - 1] = masks;
+
                         foreach (var annot in page.GetAnnotations())
                         {
                             var model = ITextAnnotationSaver.TryReadMetadata(annot.GetPdfObject(), p - 1);
@@ -120,7 +135,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                 }
 
                 if (!hasStudioAnnotations)
-                    return (null, loaded, watermark, attachments, externalComments);
+                    return (null, loaded, watermark, attachments, externalComments, pageTextMasks);
 
                 using var msClean = new MemoryStream();
                 using (var reader = new ITextPdfReader(filePath, new ITextReaderProperties()))
@@ -131,7 +146,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                     using var doc = new ITextPdfDocument(reader, writer);
                     StripStudioAnnotations(doc);
                 }
-                return (msClean.ToArray(), loaded, watermark, attachments, externalComments);
+                return (msClean.ToArray(), loaded, watermark, attachments, externalComments, pageTextMasks);
             }
 
             using var ms = new MemoryStream();
@@ -149,6 +164,10 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                 for (int p = 1; p <= doc.GetNumberOfPages(); p++)
                 {
                     var page = doc.GetPage(p);
+                    var masks = ITextTextEditApplier.ReadPageMasks(page);
+                    if (masks.Count > 0)
+                        pageTextMasks[p - 1] = masks;
+
                     var existing = page.GetAnnotations().ToList();
                     foreach (var annot in existing)
                     {
@@ -161,7 +180,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                     }
                 }
             }
-            return (ms.ToArray(), loaded, watermark, attachments, externalComments);
+            return (ms.ToArray(), loaded, watermark, attachments, externalComments, pageTextMasks);
         }
         catch (ITextBadPasswordException ex)
         {
@@ -169,7 +188,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         }
         catch when (password is null)
         {
-            return (null, [], null, [], []);
+            return (null, [], null, [], [], new Dictionary<int, List<PdfTextMaskEntry>>());
         }
     }
 
@@ -186,6 +205,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
             }
         }
     }
+
     private static bool IsPasswordError(Exception ex)
     {
         string typeName = ex.GetType().Name;
@@ -290,8 +310,13 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
             var result = new List<PageCharInfo>();
             PageCharInfo? prev = null;
 
-            foreach (Letter letter in page.Letters)
+            // >>> [4] Bỏ qua các ký tự cũ nằm bên dưới vùng đã phủ trắng khi sửa văn bản
+            _pageTextMasks.TryGetValue(pageIndex, out var pageMasks);
+            var letters = page.Letters;
+
+            for (int letterIdx = 0; letterIdx < letters.Count; letterIdx++)
             {
+                Letter letter = letters[letterIdx];
                 if (string.IsNullOrEmpty(letter.Value)) continue;
 
                 PdfRectangle glyph = letter.BoundingBox;
@@ -299,6 +324,9 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                 string fontName = letter.FontName ?? string.Empty;
 
                 var (x, y, w, h) = ToVisualRect(glyph, cropBox, rot, cropBoxSwapped, scaleX, scaleY);
+                if (pageMasks is not null && IsLetterMasked(letterIdx, x, y, w, h, rot, pageMasks))
+                    continue;
+
                 var (originX, originY) = ToVisualPoint(letter.StartBaseLine.X, letter.StartBaseLine.Y, cropBox, rot, cropBoxSwapped, scaleX, scaleY);
 
                 // Tách đều các ký tự ghép (ví dụ ligature "fi", "fl") để Ctrl+F và Ctrl+C đủ chữ
@@ -356,6 +384,27 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         }
     }
 
+    // >>> [5] Hàm kiểm tra ký tự gốc có nằm trong vùng đã che phủ hay không
+    private static bool IsLetterMasked(
+        int letterIndex, double x, double y, double w, double h, int rot, List<PdfTextMaskEntry> masks)
+    {
+        double cx = x + w / 2.0;
+        double cy = y + h / 2.0;
+
+        foreach (var m in masks)
+        {
+            if (m.Rotation == rot
+                && letterIndex < m.CutIndex
+                && cx >= m.X && cx <= m.X + m.W
+                && cy >= m.Y && cy <= m.Y + m.H)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static (double X, double Y) ToVisualPoint(
         double px, double py, PdfRectangle cb, int rot, bool applyManualRotation, double scaleX, double scaleY)
     {
@@ -392,6 +441,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
 
         return (minX, minY, Math.Max(1, maxX - minX), Math.Max(1, maxY - minY));
     }
+
     public IReadOnlyList<PdfBookmarkItem> GetBookmarks()
     {
         byte[]? decryptedCopy;
