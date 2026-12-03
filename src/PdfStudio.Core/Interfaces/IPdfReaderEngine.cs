@@ -13,4 +13,8 @@ public interface IPdfReaderEngine : IDisposable
     RenderedPageResult RenderThumbnail(int pageIndex, double targetWidthPx = 140);
     IReadOnlyList<PageCharInfo> GetPageChars(int pageIndex);
     IReadOnlyList<PdfBookmarkItem> GetBookmarks();
+    WatermarkOptions? GetWatermarkOptions();
+    IReadOnlyList<PdfAttachmentItem> GetAttachments();
+    byte[]? GetAttachmentBytes(string keyName);
+    IReadOnlyList<PdfExternalComment> GetExternalComments();
 }

@@ -1,0 +1,144 @@
+<UserControl x:Class="PdfStudio.App.Controls.AttachmentSidebarControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
+             Background="{StaticResource SurfaceWhiteBrush}">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- Thanh tiêu đề & nút thêm tệp -->
+        <Border DockPanel.Dock="Top"
+                Padding="12,10,8,10"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1">
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource FlatIconButtonStyle}"
+                        MinWidth="26" MinHeight="26" Padding="4"
+                        IsEnabled="{Binding HasActiveTab}"
+                        Command="{Binding AddAttachmentCommand}"
+                        ToolTip="Đính kèm thêm tệp vào PDF">
+                    <iconPacks:PackIconMaterial Kind="Plus" Width="15" Height="15"
+                                                Foreground="{StaticResource AccentCrimsonBrush}" />
+                </Button>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <iconPacks:PackIconMaterial Kind="Paperclip" Width="15" Height="15"
+                                                Foreground="{StaticResource AccentCrimsonBrush}"
+                                                Margin="0,0,7,0" VerticalAlignment="Center" />
+                    <TextBlock Text="Tệp đính kèm" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Nội dung danh sách -->
+        <Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          Padding="8,8"
+                          Visibility="{Binding ActiveTab.HasAttachments, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                <ItemsControl ItemsSource="{Binding ActiveTab.Attachments}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,0,6"
+                                    Padding="8,7"
+                                    Background="{StaticResource AppBackgroundBrush}"
+                                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    ToolTip="{Binding TooltipText}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Width="28" Height="28" CornerRadius="6"
+                                                Background="{StaticResource AccentCrimsonLightBrush}"
+                                                Margin="0,0,8,0" VerticalAlignment="Center">
+                                            <iconPacks:PackIconMaterial Kind="FileOutline" Width="15" Height="15"
+                                                                        Foreground="{StaticResource AccentCrimsonBrush}"
+                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FileName}"
+                                                       FontWeight="SemiBold" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding SizeDisplay}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                        <Button Style="{StaticResource FlatIconButtonStyle}"
+                                                MinWidth="24" MinHeight="24" Padding="4"
+                                                Command="{Binding DataContext.OpenAttachmentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip="Mở xem tệp đính kèm">
+                                            <iconPacks:PackIconMaterial Kind="OpenInNew" Width="13" Height="13" />
+                                        </Button>
+                                        <Button Style="{StaticResource FlatIconButtonStyle}"
+                                                MinWidth="24" MinHeight="24" Padding="4" Margin="2,0,0,0"
+                                                Command="{Binding DataContext.SaveAttachmentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip="Lưu tệp ra máy tính">
+                                            <iconPacks:PackIconMaterial Kind="Download" Width="13" Height="13" />
+                                        </Button>
+                                        <Button Style="{StaticResource FlatIconButtonStyle}"
+                                                MinWidth="24" MinHeight="24" Padding="4" Margin="2,0,0,0"
+                                                Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip="Xóa tệp đính kèm khỏi PDF">
+                                            <iconPacks:PackIconMaterial Kind="TrashCanOutline" Width="13" Height="13"
+                                                                        Foreground="{StaticResource AccentCrimsonBrush}" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Trạng thái rỗng -->
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ActiveTab.HasAttachments}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+
+                <iconPacks:PackIconMaterial Kind="Paperclip" Width="28" Height="28"
+                                            Foreground="{StaticResource TextMutedBrush}"
+                                            HorizontalAlignment="Center" Margin="0,0,0,8" />
+                <TextBlock Text="Chưa có tệp đính kèm"
+                           FontWeight="SemiBold" FontSize="12.5"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center" />
+                <TextBlock Text="Nhấn nút bên dưới để nhúng Word, Excel, ảnh hoặc tài liệu phụ vào PDF."
+                           FontSize="11.5" Foreground="{StaticResource TextMutedBrush}"
+                           TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,12" />
+                <Button Content="Đính kèm tệp..."
+                        Style="{StaticResource PrimaryCrimsonButtonStyle}"
+                        Padding="12,6" HorizontalAlignment="Center"
+                        IsEnabled="{Binding HasActiveTab}"
+                        Command="{Binding AddAttachmentCommand}" />
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

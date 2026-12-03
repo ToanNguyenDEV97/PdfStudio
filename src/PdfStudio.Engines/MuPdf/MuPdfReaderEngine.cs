@@ -30,7 +30,14 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
     private bool _disposed;
     private byte[]? _decryptedBytes;
     private readonly List<PdfAnnotationModel> _editableAnnotations = [];
+    private readonly List<PdfAttachmentItem> _attachments = [];
+    private readonly List<PdfExternalComment> _externalComments = [];
+
+    public IReadOnlyList<PdfAttachmentItem> GetAttachments() => _attachments;
+    public IReadOnlyList<PdfExternalComment> GetExternalComments() => _externalComments;
     public IReadOnlyList<PdfAnnotationModel> GetEditableAnnotations() => _editableAnnotations;
+    private WatermarkOptions? _watermarkOptions;
+    public WatermarkOptions? GetWatermarkOptions() => _watermarkOptions;
 
     public string FilePath { get; }
     public int PageCount { get; }
@@ -41,8 +48,11 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
             throw new FileNotFoundException("Không tìm thấy tệp PDF.", filePath);
 
         FilePath = filePath;
-        (_decryptedBytes, var loadedAnnotations) = PreparePdfAndLoadAnnotations(filePath, password);
+        (_decryptedBytes, var loadedAnnotations, _watermarkOptions, var loadedAttachments, var loadedExternalComments) =
+            PreparePdfAndLoadAnnotations(filePath, password);
         _editableAnnotations.AddRange(loadedAnnotations);
+        _attachments.AddRange(loadedAttachments);
+        _externalComments.AddRange(loadedExternalComments);
 
         try
         {
@@ -63,10 +73,19 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         }
     }
 
-    private static (byte[]? CleanPdfBytes, List<PdfAnnotationModel> EditableAnnotations)
-        PreparePdfAndLoadAnnotations(string filePath, string? password)
+    private static (
+        byte[]? CleanPdfBytes,
+        List<PdfAnnotationModel> EditableAnnotations,
+        WatermarkOptions? Watermark,
+        List<PdfAttachmentItem> Attachments,
+        List<PdfExternalComment> ExternalComments)
+    PreparePdfAndLoadAnnotations(string filePath, string? password)
     {
         var loaded = new List<PdfAnnotationModel>();
+        var attachments = new List<PdfAttachmentItem>();
+        var externalComments = new List<PdfExternalComment>();
+        WatermarkOptions? watermark = null;
+
         var readerProps = new ITextReaderProperties();
         if (!string.IsNullOrEmpty(password))
             readerProps.SetPassword(Encoding.UTF8.GetBytes(password));
@@ -80,6 +99,11 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                 {
                     checkReader.SetUnethicalReading(true);
                     using var checkDoc = new ITextPdfDocument(checkReader);
+
+                    watermark = ITextWatermarkApplier.TryReadMetadata(checkDoc);
+                    attachments = ITextAttachmentService.ReadList(checkDoc);
+                    externalComments = ITextCommentReader.ReadExternalComments(checkDoc);
+
                     for (int p = 1; p <= checkDoc.GetNumberOfPages(); p++)
                     {
                         var page = checkDoc.GetPage(p);
@@ -96,7 +120,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                 }
 
                 if (!hasStudioAnnotations)
-                    return (null, loaded);
+                    return (null, loaded, watermark, attachments, externalComments);
 
                 using var msClean = new MemoryStream();
                 using (var reader = new ITextPdfReader(filePath, new ITextReaderProperties()))
@@ -107,7 +131,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                     using var doc = new ITextPdfDocument(reader, writer);
                     StripStudioAnnotations(doc);
                 }
-                return (msClean.ToArray(), loaded);
+                return (msClean.ToArray(), loaded, watermark, attachments, externalComments);
             }
 
             using var ms = new MemoryStream();
@@ -117,6 +141,10 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                 using var writer = new ITextPdfWriter(ms);
                 writer.SetCloseStream(false);
                 using var doc = new ITextPdfDocument(reader, writer);
+
+                watermark = ITextWatermarkApplier.TryReadMetadata(doc);
+                attachments = ITextAttachmentService.ReadList(doc);
+                externalComments = ITextCommentReader.ReadExternalComments(doc);
 
                 for (int p = 1; p <= doc.GetNumberOfPages(); p++)
                 {
@@ -133,7 +161,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
                     }
                 }
             }
-            return (ms.ToArray(), loaded);
+            return (ms.ToArray(), loaded, watermark, attachments, externalComments);
         }
         catch (ITextBadPasswordException ex)
         {
@@ -141,7 +169,7 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         }
         catch when (password is null)
         {
-            return (null, []);
+            return (null, [], null, [], []);
         }
     }
 
@@ -400,6 +428,21 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
         {
             return [];
         }
+    }
+
+    public byte[]? GetAttachmentBytes(string keyName)
+    {
+        byte[]? decryptedCopy;
+        string path;
+
+        lock (_syncLock)
+        {
+            ThrowIfDisposed();
+            decryptedCopy = _decryptedBytes;
+            path = FilePath;
+        }
+
+        return ITextAttachmentService.ReadBytes(path, keyName, decryptedCopy);
     }
 
     private static List<PdfBookmarkItem> ReadOutlineChildren<TNameKey>(

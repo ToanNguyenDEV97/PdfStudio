@@ -140,6 +140,27 @@ public sealed class ITextWriterEngine : IPdfWriterEngine
         EnsureDistinctPaths(inputPath, outputPath);
         ITextAnnotationSaver.Save(inputPath, outputPath, annotations, password);
     }
+    public void AddWatermark(string inputPath, string outputPath, WatermarkOptions options, string? password = null)
+    {
+        EnsureDistinctPaths(inputPath, outputPath);
+        ITextWatermarkApplier.Apply(inputPath, outputPath, options, password);
+    }
+    public void RemoveWatermark(string inputPath, string outputPath, string? password = null)
+    {
+        EnsureDistinctPaths(inputPath, outputPath);
+        ITextWatermarkApplier.Remove(inputPath, outputPath, password);
+    }
+    public void AddAttachment(string inputPath, string outputPath, string attachmentFilePath, string? description = null, string? password = null)
+    {
+        EnsureDistinctPaths(inputPath, outputPath);
+        ITextAttachmentService.Add(inputPath, outputPath, attachmentFilePath, description, password);
+    }
+
+    public void RemoveAttachment(string inputPath, string outputPath, string keyName, string? password = null)
+    {
+        EnsureDistinctPaths(inputPath, outputPath);
+        ITextAttachmentService.Remove(inputPath, outputPath, keyName, password);
+    }
 
     private static PdfReader CreateReader(string path, string? password = null)
     {

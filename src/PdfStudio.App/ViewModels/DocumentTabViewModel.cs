@@ -45,9 +45,25 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
     public UndoRedoManager UndoManager { get; } = new();
     public string? Password { get; }
+    public WatermarkOptions? CurrentWatermark => _disposed ? null : _readerEngine.GetWatermarkOptions();
     public ObservableCollection<PdfPageViewModel> Pages { get; } = [];
     public ObservableCollection<PdfBookmarkItem> Bookmarks { get; } = [];
     public bool HasBookmarks => Bookmarks.Count > 0;
+    public ObservableCollection<PdfAttachmentItem> Attachments { get; } = [];
+    public bool HasAttachments => Attachments.Count > 0;
+    private readonly List<PdfExternalComment> _externalComments = [];
+
+    public ObservableCollection<CommentItemViewModel> FilteredComments { get; } = [];
+    public string[] CommentFilterOptions { get; } = ["Tất cả", "Ghi chú", "Thêm chữ", "Đánh dấu", "Vẽ tay & Ảnh"];
+
+    [ObservableProperty] private string _commentSearchQuery = string.Empty;
+    [ObservableProperty] private string _selectedCommentFilter = "Tất cả";
+    [ObservableProperty] private int _totalCommentsCount;
+
+    public bool HasFilteredComments => FilteredComments.Count > 0;
+
+    partial void OnCommentSearchQueryChanged(string value) => RefreshComments();
+    partial void OnSelectedCommentFilterChanged(string value) => RefreshComments();
 
     [ObservableProperty] private string _fileName;
     [ObservableProperty] private string _filePath;
@@ -105,6 +121,9 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(CanRedo));
             IsDirty = UndoManager.CanUndo;
         };
+        _ = LoadAttachmentsAsync();
+        RefreshComments();
+        _ = LoadExternalCommentsAsync();
         _ = LoadBookmarksAsync();
     }
 
@@ -177,6 +196,89 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             Bookmarks.Add(item);
 
         OnPropertyChanged(nameof(HasBookmarks));
+    }
+    public async Task LoadAttachmentsAsync()
+    {
+        if (_disposed) return;
+
+        IReadOnlyList<PdfAttachmentItem> items;
+        try
+        {
+            items = await Task.Run(() => _disposed ? [] : _readerEngine.GetAttachments());
+        }
+        catch
+        {
+            items = [];
+        }
+
+        if (_disposed) return;
+
+        Attachments.Clear();
+        foreach (var item in items)
+            Attachments.Add(item);
+
+        OnPropertyChanged(nameof(HasAttachments));
+    }
+
+    public Task<byte[]?> ReadAttachmentBytesAsync(string keyName) =>
+        Task.Run(() => _disposed ? null : _readerEngine.GetAttachmentBytes(keyName));
+    public async Task LoadExternalCommentsAsync()
+    {
+        if (_disposed) return;
+
+        IReadOnlyList<PdfExternalComment> items;
+        try
+        {
+            items = await Task.Run(() => _disposed ? [] : _readerEngine.GetExternalComments());
+        }
+        catch
+        {
+            items = [];
+        }
+
+        if (_disposed) return;
+
+        _externalComments.Clear();
+        _externalComments.AddRange(items);
+        RefreshComments();
+    }
+
+    public void RefreshComments()
+    {
+        if (_disposed) return;
+
+        var combined = new List<CommentItemViewModel>();
+        foreach (var page in Pages)
+        {
+            foreach (var annot in page.Annotations)
+            {
+                if (!annot.IsNewDraft)
+                    combined.Add(new CommentItemViewModel(annot));
+            }
+        }
+
+        foreach (var ext in _externalComments)
+            combined.Add(new CommentItemViewModel(ext));
+
+        TotalCommentsCount = combined.Count;
+
+        string query = (CommentSearchQuery ?? string.Empty).Trim();
+        string filter = SelectedCommentFilter ?? "Tất cả";
+
+        FilteredComments.Clear();
+        foreach (var item in combined.OrderBy(c => c.PageIndex))
+        {
+            if (filter != "Tất cả" && !string.Equals(item.FilterGroup, filter, StringComparison.Ordinal))
+                continue;
+
+            if (!string.IsNullOrEmpty(query)
+                && !item.SearchableText.Contains(query, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            FilteredComments.Add(item);
+        }
+
+        OnPropertyChanged(nameof(HasFilteredComments));
     }
     public void GoToPreviousPage()
     {
@@ -577,27 +679,44 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             if (File.Exists(tempFile))
                 try { File.Delete(tempFile); } catch { }
 
-            _readerEngine = new MuPdfReaderEngine(FilePath, Password);
-            TotalPages = _readerEngine.PageCount;
-
-            Pages.Clear();
-            foreach (var meta in _readerEngine.GetAllPageMetadata())
-                Pages.Add(new PdfPageViewModel(meta, ZoomPercent));
-
-            LoadEditableAnnotations();
-
-            UndoManager.Clear();
-            IsDirty = false;
-
-            int clampedPage = Math.Clamp(targetPage, 1, Math.Max(1, Pages.Count));
-            CurrentPage = clampedPage;
-            if (Pages.Count > 0)
+            var (newEngine, pageMetas) = await Task.Run(() =>
             {
-                Pages[clampedPage - 1].IsSelected = true;
-                ScrollToPageRequested?.Invoke(clampedPage - 1);
-                _ = RequestVisiblePagesAsync(clampedPage - 1, clampedPage - 1, forceRerender: true);
-                _ = RequestVisibleThumbnailsAsync(Math.Max(0, clampedPage - 3), Math.Min(Pages.Count - 1, clampedPage + 3));
-                _ = LoadBookmarksAsync();
+                var engine = new MuPdfReaderEngine(FilePath, Password);
+                var metas = engine.GetAllPageMetadata();
+                return (engine, metas);
+            });
+
+            if (_disposed)
+            {
+                newEngine.Dispose();
+            }
+            else
+            {
+                _readerEngine = newEngine;
+                TotalPages = _readerEngine.PageCount;
+
+                Pages.Clear();
+                foreach (var meta in pageMetas)
+                    Pages.Add(new PdfPageViewModel(meta, ZoomPercent));
+
+                LoadEditableAnnotations();
+
+                UndoManager.Clear();
+                IsDirty = false;
+
+                int clampedPage = Math.Clamp(targetPage, 1, Math.Max(1, Pages.Count));
+                CurrentPage = clampedPage;
+                if (Pages.Count > 0)
+                {
+                    Pages[clampedPage - 1].IsSelected = true;
+                    ScrollToPageRequested?.Invoke(clampedPage - 1);
+                    _ = RequestVisiblePagesAsync(clampedPage - 1, clampedPage - 1, forceRerender: true);
+                    _ = RequestVisibleThumbnailsAsync(Math.Max(0, clampedPage - 3), Math.Min(Pages.Count - 1, clampedPage + 3));
+                    _ = LoadBookmarksAsync();
+                    _ = LoadAttachmentsAsync();
+                    RefreshComments();
+                    _ = LoadExternalCommentsAsync();
+                }
             }
         }
     }
@@ -630,6 +749,8 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
                 IsStrikethroughSelected = item.IsTextStrikethrough;
             }
         }
+        foreach (var c in FilteredComments)
+            c.IsSelected = item is not null && ReferenceEquals(c.SourceAnnotation, item);
     }
 
     public void AddAnnotation(PdfAnnotationModel model)

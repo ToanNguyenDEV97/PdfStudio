@@ -26,7 +26,7 @@ public partial class MainWindow : Window
             if (e.PropertyName == nameof(MainViewModel.IsSearchBarVisible) && _viewModel.IsSearchBarVisible)
                 ViewportControl.FocusSearchInput();
             else if (e.PropertyName == nameof(MainViewModel.ActiveTab)
-                || (e.PropertyName == nameof(MainViewModel.IsBookmarksTabActive) && !_viewModel.IsBookmarksTabActive)
+                || (e.PropertyName == nameof(MainViewModel.IsThumbnailsTabActive) && _viewModel.IsThumbnailsTabActive)
                 || (e.PropertyName == nameof(MainViewModel.IsLeftPaneVisible) && _viewModel.IsLeftPaneVisible && _viewModel.IsThumbnailsTabActive))
                 await Dispatcher.InvokeAsync(ThumbnailSidebar.RequestVisibleThumbnails, DispatcherPriority.Loaded);
         };

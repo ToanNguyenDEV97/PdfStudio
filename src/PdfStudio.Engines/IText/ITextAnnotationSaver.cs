@@ -28,7 +28,7 @@ internal static class ITextAnnotationSaver
         if (!string.IsNullOrEmpty(password))
             readerProps.SetPassword(Encoding.UTF8.GetBytes(password));
 
-        var writerProps = new WriterProperties().SetFullCompressionMode(true);
+        var writerProps = new WriterProperties();
         if (!string.IsNullOrEmpty(password))
         {
             byte[] passBytes = Encoding.UTF8.GetBytes(password);

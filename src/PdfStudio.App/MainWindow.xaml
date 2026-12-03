@@ -266,13 +266,43 @@
                             <iconPacks:PackIconMaterial Kind="BookmarkOutline" Width="18" Height="18" />
                         </Button>
                         <!-- Các nút tính năng dự kiến cho bản sau -->
-                        <Button Style="{StaticResource FlatIconButtonStyle}" Margin="6,4" Width="34" Height="34"
-                                IsEnabled="False" Opacity="0.4" ToolTip="Danh sách Bình luận (Sắp ra mắt)">
-                            <iconPacks:PackIconMaterial Kind="Comment" Width="18" Height="18" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <Button Margin="6,4" Width="34" Height="34"
+                                Command="{Binding ShowCommentsPaneCommand}"
+                                ToolTip="Danh sách Bình luận (Comments)">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
+                                                <Condition Binding="{Binding IsCommentsTabActive}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
+                                            <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <iconPacks:PackIconMaterial Kind="Comment" Width="18" Height="18" />
                         </Button>
-                        <Button Style="{StaticResource FlatIconButtonStyle}" Margin="6,4" Width="34" Height="34"
-                                IsEnabled="False" Opacity="0.4" ToolTip="Tệp đính kèm (Sắp ra mắt)">
-                            <iconPacks:PackIconMaterial Kind="Paperclip" Width="18" Height="18" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <Button Margin="6,4" Width="34" Height="34"
+                                Command="{Binding ShowAttachmentsPaneCommand}"
+                                ToolTip="Tệp đính kèm (Attachments)">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
+                                                <Condition Binding="{Binding IsAttachmentsTabActive}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
+                                            <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <iconPacks:PackIconMaterial Kind="Paperclip" Width="18" Height="18" />
                         </Button>
                     </StackPanel>
                 </Border>
@@ -289,6 +319,18 @@
                             Visibility="{Binding IsBookmarksTabActive, Converter={StaticResource BoolToVis}}">
                         <controls:BookmarkSidebarControl x:Name="BookmarkSidebar"
                                                          DataContext="{Binding ActiveTab}" />
+                    </Border>
+                    <Border Width="250"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="0,1,1,0"
+                            Visibility="{Binding IsCommentsTabActive, Converter={StaticResource BoolToVis}}">
+                        <controls:CommentSidebarControl />
+                    </Border>
+                    <Border Width="240"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="0,1,1,0"
+                            Visibility="{Binding IsAttachmentsTabActive, Converter={StaticResource BoolToVis}}">
+                        <controls:AttachmentSidebarControl />
                     </Border>
                 </Grid>
 

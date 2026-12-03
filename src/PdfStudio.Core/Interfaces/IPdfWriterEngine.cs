@@ -9,6 +9,10 @@ public interface IPdfWriterEngine
     void RotatePage(string inputPath, string outputPath, int oneBasedPageNumber, int clockwiseDegrees = 90, string? password = null);
     void DeletePage(string inputPath, string outputPath, int oneBasedPageNumber, string? password = null);
     void CompressFile(string inputPath, string outputPath, string? password = null);
+    void AddWatermark(string inputPath, string outputPath, WatermarkOptions options, string? password = null);
+    void RemoveWatermark(string inputPath, string outputPath, string? password = null);
+    void AddAttachment(string inputPath, string outputPath, string attachmentFilePath, string? description = null, string? password = null);
+    void RemoveAttachment(string inputPath, string outputPath, string keyName, string? password = null);
     void ProtectWithPassword(
         string inputPath,
         string outputPath,

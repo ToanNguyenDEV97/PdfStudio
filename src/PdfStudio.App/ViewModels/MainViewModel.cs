@@ -13,8 +13,16 @@ using PdfStudio.App.Views;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Diagnostics;
 
 namespace PdfStudio.App.ViewModels;
+public enum LeftPaneTab
+{
+    Thumbnails,
+    Bookmarks,
+    Comments,
+    Attachments
+}
 
 public partial class MainViewModel : ObservableObject
 {
@@ -38,11 +46,18 @@ public partial class MainViewModel : ObservableObject
     private DocumentTabViewModel? _activeTab;
 
     [ObservableProperty] private bool _isLeftPaneVisible = true;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsThumbnailsTabActive))]
-    private bool _isBookmarksTabActive;
+    [NotifyPropertyChangedFor(nameof(IsBookmarksTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsCommentsTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsAttachmentsTabActive))]
+    private LeftPaneTab _activeLeftPaneTab = LeftPaneTab.Thumbnails;
 
-    public bool IsThumbnailsTabActive => !IsBookmarksTabActive;
+    public bool IsThumbnailsTabActive => ActiveLeftPaneTab == LeftPaneTab.Thumbnails;
+    public bool IsBookmarksTabActive => ActiveLeftPaneTab == LeftPaneTab.Bookmarks;
+    public bool IsCommentsTabActive => ActiveLeftPaneTab == LeftPaneTab.Comments;
+    public bool IsAttachmentsTabActive => ActiveLeftPaneTab == LeftPaneTab.Attachments;
     [ObservableProperty] private bool _isRightPaneVisible = true;
     [ObservableProperty] private bool _isSearchBarVisible;
     [ObservableProperty] private string _searchQuery = string.Empty;
@@ -451,30 +466,66 @@ public partial class MainViewModel : ObservableObject
 
     [RelayCommand] private void FindNext() => ActiveTab?.NextSearchMatch();
     [RelayCommand] private void FindPrevious() => ActiveTab?.PreviousSearchMatch();
-    [RelayCommand]
-    private void ShowThumbnailsPane()
+    private void ToggleLeftPaneTab(LeftPaneTab targetTab)
     {
-        if (IsLeftPaneVisible && !IsBookmarksTabActive)
+        if (IsLeftPaneVisible && ActiveLeftPaneTab == targetTab)
         {
             IsLeftPaneVisible = false;
             return;
         }
 
         IsLeftPaneVisible = true;
-        IsBookmarksTabActive = false;
+        ActiveLeftPaneTab = targetTab;
+    }
+
+    [RelayCommand] private void ShowThumbnailsPane() => ToggleLeftPaneTab(LeftPaneTab.Thumbnails);
+    [RelayCommand] private void ShowBookmarksPane() => ToggleLeftPaneTab(LeftPaneTab.Bookmarks);
+    [RelayCommand] private void ShowAttachmentsPane() => ToggleLeftPaneTab(LeftPaneTab.Attachments);
+    [RelayCommand] private void ShowCommentsPane() => ToggleLeftPaneTab(LeftPaneTab.Comments);
+
+    [RelayCommand]
+    private void NavigateToComment(CommentItemViewModel? item)
+    {
+        if (ActiveTab is null || item is null) return;
+
+        ActiveTab.NavigateToPage(item.PageIndex);
+        if (item.SourceAnnotation is not null)
+            ActiveTab.SelectAnnotation(item.SourceAnnotation);
     }
 
     [RelayCommand]
-    private void ShowBookmarksPane()
+    private void EditComment(CommentItemViewModel? item)
     {
-        if (IsLeftPaneVisible && IsBookmarksTabActive)
-        {
-            IsLeftPaneVisible = false;
-            return;
-        }
+        if (ActiveTab is null || item?.SourceAnnotation is null) return;
 
-        IsLeftPaneVisible = true;
-        IsBookmarksTabActive = true;
+        var target = item.SourceAnnotation;
+        ActiveTab.NavigateToPage(item.PageIndex);
+        ActiveTab.SelectAnnotation(target);
+
+        if (target.IsStickyNote)
+        {
+            string? updated = AppDialog.Prompt(
+                "Sửa nội dung ghi chú",
+                $"Nhập nội dung ghi chú cho Trang {item.PageNumber}:",
+                target.TextContent);
+
+            if (updated is not null)
+                ActiveTab.UpdateAnnotationText(target, updated.Trim());
+        }
+        else if (target.IsFreeText)
+        {
+            ActiveTab.BeginEditFreeText(target);
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteComment(CommentItemViewModel? item)
+    {
+        if (ActiveTab is null || item?.SourceAnnotation is null) return;
+
+        ActiveTab.CommitActiveFreeTextEdit();
+        ActiveTab.SelectAnnotation(item.SourceAnnotation);
+        ActiveTab.DeleteSelectedAnnotation();
     }
 
     [RelayCommand]
@@ -784,6 +835,52 @@ public partial class MainViewModel : ObservableObject
             AppDialog.Error($"Không thể mã hóa tệp.\nChi tiết: {ex.Message}", "Lỗi bảo mật");
         }
     }
+    [RelayCommand]
+    private async Task AddWatermarkAsync()
+    {
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        if (!await EnsureTabSavedIfDirtyAsync(tab, "đóng dấu tài liệu")) return;
+
+        WatermarkOptions? existing = tab.CurrentWatermark;
+        var dialog = new WatermarkDialog(tab.TotalPages, tab.CurrentPage, existing)
+        {
+            Owner = Application.Current.MainWindow
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        int stayPage = tab.CurrentPage;
+        string? currentPassword = tab.Password;
+
+        try
+        {
+            if (dialog.RemoveRequested)
+            {
+                await RunBusyAsync("Đang xóa đóng dấu tài liệu...", () =>
+                    tab.ApplyInPlaceEditAsync(
+                        (src, dst) => _writerEngine.RemoveWatermark(src, dst, currentPassword),
+                        pageToFocusAfterReload: stayPage));
+                return;
+            }
+
+            if (dialog.ResultOptions is null) return;
+            var options = dialog.ResultOptions;
+            string busyMsg = existing is not null
+                ? "Đang cập nhật đóng dấu tài liệu..."
+                : "Đang đóng dấu tài liệu PDF...";
+
+            await RunBusyAsync(busyMsg, () =>
+                tab.ApplyInPlaceEditAsync(
+                    (src, dst) => _writerEngine.AddWatermark(src, dst, options, currentPassword),
+                    pageToFocusAfterReload: stayPage));
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"Không thể xử lý đóng dấu tệp PDF.\nChi tiết: {ex.Message}", "Lỗi đóng dấu");
+        }
+    }
 
     private static List<int> ParsePageRanges(string input, int maxPage)
     {
@@ -883,5 +980,142 @@ public partial class MainViewModel : ObservableObject
         };
 
         ActiveTab.AddAnnotation(model);
+    }
+    [RelayCommand]
+    private async Task AddAttachmentAsync()
+    {
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        if (!await EnsureTabSavedIfDirtyAsync(tab, "đính kèm tệp")) return;
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Chọn tệp muốn đính kèm vào PDF",
+            Filter = "Tất cả tệp (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() != true) return;
+
+        string attachPath = dialog.FileName;
+        int stayPage = tab.CurrentPage;
+        string? currentPassword = tab.Password;
+
+        try
+        {
+            await RunBusyAsync($"Đang đính kèm \"{Path.GetFileName(attachPath)}\"...", () =>
+                tab.ApplyInPlaceEditAsync(
+                    (src, dst) => _writerEngine.AddAttachment(src, dst, attachPath, null, currentPassword),
+                    pageToFocusAfterReload: stayPage));
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"Không thể đính kèm tệp.\nChi tiết: {ex.Message}", "Lỗi tệp đính kèm");
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenAttachmentAsync(PdfAttachmentItem? item)
+    {
+        if (ActiveTab is null || item is null || IsBusy) return;
+        var tab = ActiveTab;
+
+        try
+        {
+            byte[]? bytes = null;
+            bool completed = await RunBusyAsync($"Đang trích xuất \"{item.FileName}\"...", async () =>
+            {
+                bytes = await tab.ReadAttachmentBytesAsync(item.KeyName);
+            });
+
+            if (!completed) return;
+            if (bytes is null)
+            {
+                AppDialog.Warning("Không thể đọc nội dung tệp đính kèm này.", "Tệp đính kèm");
+                return;
+            }
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "PdfStudio_Attachments", Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(tempDir);
+
+            string safeName = string.Concat(item.FileName.Split(Path.GetInvalidFileNameChars()));
+            if (string.IsNullOrWhiteSpace(safeName)) safeName = "attachment.bin";
+            string tempFile = Path.Combine(tempDir, safeName);
+
+            await File.WriteAllBytesAsync(tempFile, bytes);
+
+            Process.Start(new ProcessStartInfo(tempFile) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"Không thể mở tệp \"{item.FileName}\".\nChi tiết: {ex.Message}", "Lỗi mở tệp đính kèm");
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveAttachmentAsync(PdfAttachmentItem? item)
+    {
+        if (ActiveTab is null || item is null || IsBusy) return;
+        var tab = ActiveTab;
+
+        var saveDialog = new SaveFileDialog
+        {
+            Title = "Lưu tệp đính kèm",
+            FileName = item.FileName,
+            Filter = "Tất cả tệp (*.*)|*.*"
+        };
+
+        if (saveDialog.ShowDialog() != true) return;
+
+        try
+        {
+            byte[]? bytes = null;
+            bool completed = await RunBusyAsync($"Đang trích xuất \"{item.FileName}\"...", async () =>
+            {
+                bytes = await tab.ReadAttachmentBytesAsync(item.KeyName);
+                if (bytes is not null)
+                    await File.WriteAllBytesAsync(saveDialog.FileName, bytes);
+            });
+
+            if (!completed) return;
+            if (bytes is null)
+                AppDialog.Warning("Không thể đọc nội dung tệp đính kèm này.", "Tệp đính kèm");
+            else
+                AppDialog.Success($"Đã lưu tệp \"{item.FileName}\" thành công.", "Lưu tệp đính kèm");
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"Không thể lưu tệp đính kèm.\nChi tiết: {ex.Message}", "Lỗi lưu tệp");
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveAttachmentAsync(PdfAttachmentItem? item)
+    {
+        if (ActiveTab is null || item is null || IsBusy) return;
+        var tab = ActiveTab;
+
+        if (!AppDialog.Confirm(
+            $"Bạn có chắc chắn muốn xóa tệp đính kèm \"{item.FileName}\" khỏi tài liệu PDF này không?",
+            "Xóa tệp đính kèm",
+            confirmText: "Xóa tệp",
+            cancelText: "Hủy"))
+            return;
+
+        if (!await EnsureTabSavedIfDirtyAsync(tab, "xóa tệp đính kèm")) return;
+
+        int stayPage = tab.CurrentPage;
+        string? currentPassword = tab.Password;
+
+        try
+        {
+            await RunBusyAsync($"Đang xóa \"{item.FileName}\"...", () =>
+                tab.ApplyInPlaceEditAsync(
+                    (src, dst) => _writerEngine.RemoveAttachment(src, dst, item.KeyName, currentPassword),
+                    pageToFocusAfterReload: stayPage));
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"Không thể xóa tệp đính kèm.\nChi tiết: {ex.Message}", "Lỗi xóa tệp đính kèm");
+        }
     }
 }
