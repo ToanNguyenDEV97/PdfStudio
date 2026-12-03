@@ -17,6 +17,7 @@ public interface IPdfWriterEngine
     IReadOnlyList<InstalledCertificateInfo> GetInstalledCertificates();
     void CreateTestPfxCertificate(string outputPfxPath, string commonName, string password);
     void SignDocument(string inputPath, string outputPath, DigitalSignatureOptions options, string? pdfPassword = null);
+    void ApplyTextEdits(string inputPath, string outputPath, IReadOnlyList<TextEditPatch> edits, string? password = null);
     void ProtectWithPassword(
         string inputPath,
         string outputPath,

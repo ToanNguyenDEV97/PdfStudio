@@ -8,6 +8,7 @@ using PdfStudio.Core.Models;
 using PdfStudio.App.Views;
 using System.Windows.Shapes;
 using PdfStudio.App.Services;
+using System.Windows.Media.Imaging;
 namespace PdfStudio.App.Controls;
 
 public partial class PdfViewportControl : UserControl
@@ -27,6 +28,20 @@ public partial class PdfViewportControl : UserControl
     private int _redactionPageIndex = -1;
     private Point _redactionStartPoint;
     private Rectangle? _activeRedactionRect;
+
+    // Trạng thái kéo & co giãn khung Sửa văn bản gốc
+    private bool _isDraggingTextEdit;
+    private TextEditItemViewModel? _draggingTextEdit;
+    private Canvas? _draggingTextEditCanvas;
+    private Point _dragTextEditStartMouse;
+    private double _dragTextEditOrigX;
+    private double _dragTextEditOrigY;
+
+    private TextEditItemViewModel? _resizingTextEdit;
+    private Canvas? _resizeTextEditCanvas;
+    private Point _resizeTextEditStartPoint;
+    private double _resizeTextEditStartW;
+    private double _resizeTextEditStartH;
 
     // Trạng thái Kéo di chuyển ghi chú
     private bool _isDraggingAnnotation;
@@ -193,6 +208,7 @@ public partial class PdfViewportControl : UserControl
         Point pt = e.GetPosition(canvas);
         if (_currentTab.CommitActiveFreeTextEdit())
             return;
+        _currentTab.SelectTextEdit(null);
         _currentTab.ClearSelection();
         _currentTab.SelectAnnotation(null);
 
@@ -276,6 +292,28 @@ public partial class PdfViewportControl : UserControl
                 canvas.CaptureMouse();
                 break;
             }
+            case ViewerToolMode.EditText:
+            {
+                var chars = await _currentTab.GetPageCharsAsync(pageIndex);
+                if (chars.Count == 0) return;
+
+                var segment = FindEditableTextSegment(chars, pt);
+                if (segment is null) return;
+
+                var pageVm = _currentTab.Pages[pageIndex];
+                string bgHex = SampleBackgroundHex(pageVm, segment.Value.Bounds);
+
+                _currentTab.TryStartEditTextSegment(
+                    pageIndex,
+                    segment.Value.Bounds,
+                    segment.Value.Text,
+                    segment.Value.FontName,
+                    segment.Value.FontSize,
+                    segment.Value.IsBold,
+                    segment.Value.IsItalic,
+                    bgHex);
+                break;
+            }
         }
     }
 
@@ -317,7 +355,7 @@ public partial class PdfViewportControl : UserControl
         if (!_isSelectingText)
         {
             canvas.Cursor = IsHandModeActive() ? Cursors.Hand
-                : mainVm?.ActiveTool is ViewerToolMode.SelectText or ViewerToolMode.Highlight or ViewerToolMode.Underline ? Cursors.IBeam
+                : mainVm?.ActiveTool is ViewerToolMode.SelectText or ViewerToolMode.Highlight or ViewerToolMode.Underline or ViewerToolMode.EditText ? Cursors.IBeam
                 : mainVm?.ActiveTool is ViewerToolMode.Ink or ViewerToolMode.StickyNote or ViewerToolMode.FreeText or ViewerToolMode.Redaction ? Cursors.Cross
                 : Cursors.Arrow;
             return;
@@ -734,5 +772,418 @@ public partial class PdfViewportControl : UserControl
             current = VisualTreeHelper.GetParent(current);
         }
         return null;
+    }
+    // =========================================================
+    // SỬA VĂN BẢN GỐC (TÁCH DÒNG, LẤY MẪU MÀU NỀN & TƯƠNG TÁC)
+    // =========================================================
+    private readonly record struct DetectedTextSegment(
+        PdfRect Bounds,
+        string Text,
+        string FontName,
+        double FontSize,
+        bool IsBold,
+        bool IsItalic);
+
+    private static DetectedTextSegment? FindEditableTextSegment(IReadOnlyList<PageCharInfo> chars, Point clickPt)
+    {
+        var segments = new List<List<PageCharInfo>>();
+        var current = new List<PageCharInfo>();
+
+        for (int i = 0; i < chars.Count; i++)
+        {
+            var c = chars[i];
+            if (c.Character == '\n')
+            {
+                if (current.Count > 0)
+                {
+                    segments.Add(current);
+                    current = [];
+                }
+                continue;
+            }
+
+            if (current.Count > 0)
+            {
+                var prev = current[^1];
+                double gap = c.Bounds.X - (prev.Bounds.X + prev.Bounds.Width);
+                double colBreak = Math.Max(22.0, Math.Max(c.FontSize, prev.FontSize) * 2.6);
+                if (gap > colBreak || gap < -Math.Max(12.0, prev.FontSize * 1.5))
+                {
+                    segments.Add(current);
+                    current = [];
+                }
+            }
+
+            current.Add(c);
+        }
+
+        if (current.Count > 0)
+            segments.Add(current);
+
+        for (int s = segments.Count - 1; s >= 0; s--)
+        {
+            var seg = segments[s];
+            var visible = seg.Where(c => c.Bounds.Width > 0 && c.Bounds.Height > 0).ToList();
+            if (visible.Count == 0) continue;
+
+            double minX = visible.Min(c => c.Bounds.X);
+            double minY = visible.Min(c => c.Bounds.Y);
+            double maxX = visible.Max(c => c.Bounds.X + c.Bounds.Width);
+            double maxY = visible.Max(c => c.Bounds.Y + c.Bounds.Height);
+
+            if (clickPt.X >= minX - 6 && clickPt.X <= maxX + 6
+                && clickPt.Y >= minY - 4 && clickPt.Y <= maxY + 4)
+            {
+                string rawText = string.Concat(seg.Select(c => c.Character)).Trim();
+                if (string.IsNullOrEmpty(rawText)) continue;
+
+                var nonSpace = visible.Where(c => !char.IsWhiteSpace(c.Character)).ToList();
+                var sampleSet = nonSpace.Count > 0 ? nonSpace : visible;
+
+                double fontSize = sampleSet
+                    .Select(c => c.FontSize)
+                    .OrderBy(s => s)
+                    .ElementAt(sampleSet.Count / 2);
+
+                string dominantRawFont = sampleSet
+                    .GroupBy(c => c.FontName ?? string.Empty)
+                    .OrderByDescending(g => g.Count())
+                    .First().Key;
+
+                var (mappedFont, isBold, isItalic) = MapPdfFontInfo(dominantRawFont);
+                return new DetectedTextSegment(
+                    new PdfRect(minX, minY, Math.Max(10, maxX - minX), Math.Max(10, maxY - minY)),
+                    rawText,
+                    mappedFont,
+                    Math.Clamp(fontSize, 7, 72),
+                    isBold,
+                    isItalic);
+            }
+        }
+
+        return null;
+    }
+
+    private static (string Family, bool IsBold, bool IsItalic) MapPdfFontInfo(string pdfFontName)
+    {
+        string raw = (pdfFontName ?? string.Empty).Trim();
+        int plusIdx = raw.IndexOf('+');
+        if (plusIdx >= 0 && plusIdx + 1 < raw.Length)
+            raw = raw[(plusIdx + 1)..];
+
+        string lower = raw.ToLowerInvariant();
+        bool isBold = lower.Contains("bold") || lower.Contains("-bd") || lower.EndsWith("bd") || lower.Contains("semibold") || lower.Contains("black");
+        bool isItalic = lower.Contains("italic") || lower.Contains("oblique") || lower.EndsWith("bi") || lower.EndsWith("it");
+
+        bool isSerif = lower.Contains("serif")
+            || lower.Contains("times")
+            || lower.Contains("cambria")
+            || lower.Contains("georgia")
+            || lower.Contains("garamond")
+            || lower.Contains("palatino")
+            || lower.Contains("minion")
+            || lower.Contains("tinos")
+            || lower.Contains("lora")
+            || lower.Contains("merriweather")
+            || lower.Contains("book")
+            || lower.Contains("century")
+            || lower.Contains("cmu")
+            || lower.Contains("nimbusrom");
+
+        string family = isSerif ? "Times New Roman"
+            : lower.Contains("calibri") ? "Calibri"
+            : lower.Contains("tahoma") ? "Tahoma"
+            : lower.Contains("segoe") ? "Segoe UI"
+            : "Arial";
+
+        return (family, isBold, isItalic);
+    }
+
+    private static string SampleBackgroundHex(PdfPageViewModel pageVm, PdfRect bounds)
+    {
+        try
+        {
+            if (pageVm.PageImage is not BitmapSource bmp
+                || pageVm.WidthPoints <= 0
+                || pageVm.HeightPoints <= 0
+                || bmp.Format.BitsPerPixel != 32)
+            {
+                return "#FFFFFF";
+            }
+
+            double sx = bmp.PixelWidth / pageVm.WidthPoints;
+            double sy = bmp.PixelHeight / pageVm.HeightPoints;
+
+            int x0 = Math.Clamp((int)Math.Round((bounds.X - 2) * sx), 0, bmp.PixelWidth - 1);
+            int x1 = Math.Clamp((int)Math.Round((bounds.X + bounds.Width + 2) * sx), 0, bmp.PixelWidth - 1);
+            int xm = (x0 + x1) / 2;
+            int y0 = Math.Clamp((int)Math.Round((bounds.Y - 2) * sy), 0, bmp.PixelHeight - 1);
+            int y1 = Math.Clamp((int)Math.Round((bounds.Y + bounds.Height + 2) * sy), 0, bmp.PixelHeight - 1);
+            int ym = (y0 + y1) / 2;
+
+            (int X, int Y)[] probes = [(x0, y0), (xm, y0), (x1, y0), (x0, y1), (xm, y1), (x1, y1), (x0, ym), (x1, ym)];
+            var rList = new List<byte>(8);
+            var gList = new List<byte>(8);
+            var bList = new List<byte>(8);
+            byte[] pixel = new byte[4];
+
+            foreach (var (px, py) in probes)
+            {
+                bmp.CopyPixels(new Int32Rect(px, py, 1, 1), pixel, 4, 0);
+                byte a = pixel[3];
+                if (a < 180)
+                {
+                    rList.Add(255); gList.Add(255); bList.Add(255);
+                }
+                else
+                {
+                    rList.Add(pixel[2]); gList.Add(pixel[1]); bList.Add(pixel[0]);
+                }
+            }
+
+            rList.Sort(); gList.Sort(); bList.Sort();
+            byte r = rList[rList.Count / 2];
+            byte g = gList[gList.Count / 2];
+            byte b = bList[bList.Count / 2];
+
+            // Khử nhiễu nhẹ gần màu trắng để nền tài liệu trắng sạch hoàn toàn
+            if (r >= 246 && g >= 246 && b >= 246)
+                return "#FFFFFF";
+
+            return $"#{r:X2}{g:X2}{b:X2}";
+        }
+        catch
+        {
+            return "#FFFFFF";
+        }
+    }
+
+    private void TextEdit_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_currentTab is null || IsHandModeActive()) return;
+        if (sender is not FrameworkElement el || el.DataContext is not TextEditItemViewModel item) return;
+        if (item.IsEditing) return;
+
+        _currentTab.SelectTextEdit(item);
+        e.Handled = true;
+
+        if (e.ClickCount == 2)
+        {
+            _currentTab.BeginEditTextEdit(item);
+            return;
+        }
+
+        _draggingTextEditCanvas = FindAncestorPageCanvas(el);
+        if (_draggingTextEditCanvas is null) return;
+
+        _isDraggingTextEdit = true;
+        _draggingTextEdit = item;
+        _dragTextEditStartMouse = e.GetPosition(_draggingTextEditCanvas);
+        _dragTextEditOrigX = item.X;
+        _dragTextEditOrigY = item.Y;
+        el.CaptureMouse();
+    }
+
+    private void TextEdit_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDraggingTextEdit || _draggingTextEdit is null || _draggingTextEditCanvas is null) return;
+
+        Point current = e.GetPosition(_draggingTextEditCanvas);
+        double pageW = _draggingTextEditCanvas.Width;
+        double pageH = _draggingTextEditCanvas.Height;
+        double itemW = _draggingTextEdit.Width;
+        double itemH = _draggingTextEdit.Height;
+
+        double newX = Math.Clamp(_dragTextEditOrigX + (current.X - _dragTextEditStartMouse.X), 0, Math.Max(0, pageW - itemW));
+        double newY = Math.Clamp(_dragTextEditOrigY + (current.Y - _dragTextEditStartMouse.Y), 0, Math.Max(0, pageH - itemH));
+
+        const double snapThreshold = 5.0;
+        double? snapVGuideX = null;
+        double? snapHGuideY = null;
+
+        // Giữ phím Alt nếu muốn kéo tự do không hút lề
+        if ((Keyboard.Modifiers & ModifierKeys.Alt) == 0)
+        {
+            // 1. Hút vào chính giữa trang theo chiều ngang
+            double pageCenterX = pageW / 2.0;
+            double itemCenterX = newX + itemW / 2.0;
+            if (Math.Abs(itemCenterX - pageCenterX) <= snapThreshold)
+            {
+                newX = Math.Max(0, pageCenterX - itemW / 2.0);
+                snapVGuideX = pageCenterX;
+            }
+            else if (_currentTab is not null && _draggingTextEdit.PageIndex >= 0 && _draggingTextEdit.PageIndex < _currentTab.Pages.Count)
+            {
+                // 2. Hút thẳng lề trái hoặc giữa với các khung chữ khác trên cùng trang
+                var peers = _currentTab.Pages[_draggingTextEdit.PageIndex].TextEdits
+                    .Where(t => !ReferenceEquals(t, _draggingTextEdit));
+
+                foreach (var peer in peers)
+                {
+                    if (Math.Abs(newX - peer.X) <= snapThreshold)
+                    {
+                        newX = peer.X;
+                        snapVGuideX = peer.X;
+                        break;
+                    }
+                    double peerCenter = peer.X + peer.Width / 2.0;
+                    if (Math.Abs((newX + itemW / 2.0) - peerCenter) <= snapThreshold)
+                    {
+                        newX = Math.Max(0, peerCenter - itemW / 2.0);
+                        snapVGuideX = peerCenter;
+                        break;
+                    }
+                }
+            }
+
+            // 3. Hút vào chính giữa trang theo chiều dọc
+            double pageCenterY = pageH / 2.0;
+            double itemCenterY = newY + itemH / 2.0;
+            if (Math.Abs(itemCenterY - pageCenterY) <= snapThreshold)
+            {
+                newY = Math.Max(0, pageCenterY - itemH / 2.0);
+                snapHGuideY = pageCenterY;
+            }
+        }
+
+        UpdateSnapGuideLines(_draggingTextEditCanvas, snapVGuideX, snapHGuideY);
+        _draggingTextEdit.MoveTo(newX, newY);
+    }
+
+    private void TextEdit_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDraggingTextEdit || _draggingTextEdit is null) return;
+
+        if (_draggingTextEditCanvas is not null)
+            UpdateSnapGuideLines(_draggingTextEditCanvas, null, null);
+
+        _isDraggingTextEdit = false;
+        if (sender is FrameworkElement el) el.ReleaseMouseCapture();
+
+        _currentTab?.RecordTextEditMove(
+            _draggingTextEdit,
+            _dragTextEditOrigX,
+            _dragTextEditOrigY,
+            _draggingTextEdit.X,
+            _draggingTextEdit.Y);
+
+        _draggingTextEdit = null;
+        _draggingTextEditCanvas = null;
+    }
+
+    private static void UpdateSnapGuideLines(Canvas pageCanvas, double? verticalX, double? horizontalY)
+    {
+        foreach (var line in pageCanvas.Children.OfType<Line>())
+        {
+            if (line.Name == "SnapVerticalLine")
+            {
+                if (verticalX.HasValue)
+                {
+                    line.X1 = verticalX.Value;
+                    line.X2 = verticalX.Value;
+                    line.Y1 = 0;
+                    line.Y2 = pageCanvas.Height;
+                    line.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    line.Visibility = Visibility.Collapsed;
+                }
+            }
+            else if (line.Name == "SnapHorizontalLine")
+            {
+                if (horizontalY.HasValue)
+                {
+                    line.X1 = 0;
+                    line.X2 = pageCanvas.Width;
+                    line.Y1 = horizontalY.Value;
+                    line.Y2 = horizontalY.Value;
+                    line.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    line.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
+    }
+
+    private void InlineTextEditBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is TextBox tb && tb.IsVisible)
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                tb.Focus();
+                Keyboard.Focus(tb);
+                tb.CaretIndex = tb.Text.Length;
+            }, System.Windows.Threading.DispatcherPriority.Input);
+        }
+    }
+
+    private void InlineTextEditBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) =>
+        _currentTab?.CommitActiveTextEdit();
+
+    private void InlineTextEditBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            _currentTab?.CommitActiveTextEdit();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            _currentTab?.CommitActiveTextEdit();
+            e.Handled = true;
+        }
+    }
+
+    private void TextEditResize_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement handle || handle.DataContext is not TextEditItemViewModel item)
+            return;
+
+        Canvas? pageCanvas = FindPageOverlayCanvas(handle);
+        if (pageCanvas is null) return;
+
+        _resizingTextEdit = item;
+        _resizeTextEditCanvas = pageCanvas;
+        _resizeTextEditStartPoint = e.GetPosition(pageCanvas);
+        _resizeTextEditStartW = item.Width;
+        _resizeTextEditStartH = item.Height;
+
+        handle.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void TextEditResize_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_resizingTextEdit is null || _resizeTextEditCanvas is null || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        Point pos = e.GetPosition(_resizeTextEditCanvas);
+        double newW = Math.Clamp(_resizeTextEditStartW + (pos.X - _resizeTextEditStartPoint.X), 28, Math.Max(28, _resizeTextEditCanvas.Width - _resizingTextEdit.X));
+        double newH = Math.Clamp(_resizeTextEditStartH + (pos.Y - _resizeTextEditStartPoint.Y), 14, Math.Max(14, _resizeTextEditCanvas.Height - _resizingTextEdit.Y));
+        _resizingTextEdit.ResizeTo(newW, newH);
+        e.Handled = true;
+    }
+
+    private void TextEditResize_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_resizingTextEdit is null) return;
+
+        if (sender is FrameworkElement handle)
+            handle.ReleaseMouseCapture();
+
+        _currentTab?.RecordTextEditResize(
+            _resizingTextEdit,
+            _resizeTextEditStartW,
+            _resizeTextEditStartH,
+            _resizingTextEdit.Width,
+            _resizingTextEdit.Height);
+
+        _resizingTextEdit = null;
+        _resizeTextEditCanvas = null;
+        e.Handled = true;
     }
 }

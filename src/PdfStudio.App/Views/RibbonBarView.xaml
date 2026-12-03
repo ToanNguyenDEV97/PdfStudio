@@ -239,7 +239,10 @@
 
                     <Border Width="1" Height="42" Background="{StaticResource BorderSubtleBrush}" Margin="10,0" />
 
-                    <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}" IsEnabled="False" Opacity="0.45" ToolTip="Sắp ra mắt">
+                    <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                IsChecked="{Binding IsEditTextMode, Mode=TwoWay}"
+                                IsEnabled="{Binding HasActiveTab}"
+                                ToolTip="Nhấn trực tiếp vào dòng chữ gốc trên trang PDF để chỉnh sửa nội dung và định dạng">
                         <StackPanel HorizontalAlignment="Center">
                             <iconPacks:PackIconMaterial Kind="Pencil" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{StaticResource AccentCrimsonBrush}" />
                             <TextBlock Text="Sửa văn bản" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />

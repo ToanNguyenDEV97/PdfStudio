@@ -72,6 +72,7 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsStickyNoteTool))]
     [NotifyPropertyChangedFor(nameof(IsFreeTextTool))]
     [NotifyPropertyChangedFor(nameof(IsInkTool))]
+    [NotifyPropertyChangedFor(nameof(IsRedactionTool))]
     private ViewerToolMode _activeTool = ViewerToolMode.SelectText;
 
     [ObservableProperty]
@@ -277,6 +278,13 @@ public partial class MainViewModel : ObservableObject
         if (ActiveTab is null || IsBusy) return;
         var tab = ActiveTab;
         tab.CommitActiveFreeTextEdit();
+        tab.CommitActiveTextEdit();
+
+        if (tab.HasPendingTextEdits)
+        {
+            await ApplyTextEditsAsync();
+            return;
+        }
 
         if (!tab.IsDirty)
         {
@@ -343,7 +351,11 @@ public partial class MainViewModel : ObservableObject
         if (!await EnsureTabSavedIfDirtyAsync(tab, "đóng tab này"))
             return;
 
+        await Task.Yield();
+
         int index = Tabs.IndexOf(tab);
+        if (index < 0) return;
+
         Tabs.Remove(tab);
         tab.Dispose();
 
@@ -358,8 +370,11 @@ public partial class MainViewModel : ObservableObject
     public bool HasAnyDirtyTab()
     {
         foreach (var tab in Tabs)
+        {
             tab.CommitActiveFreeTextEdit();
-        return Tabs.Any(t => t.IsDirty);
+            tab.CommitActiveTextEdit();
+        }
+        return Tabs.Any(t => t.IsDirty || t.HasPendingTextEdits);
     }
 
     public async Task<bool> ConfirmSaveAllDirtyTabsAsync()
@@ -375,15 +390,25 @@ public partial class MainViewModel : ObservableObject
     private async Task<bool> EnsureTabSavedIfDirtyAsync(DocumentTabViewModel tab, string actionDescription)
     {
         tab.CommitActiveFreeTextEdit();
-        if (!tab.IsDirty) return true;
+        tab.CommitActiveTextEdit();
+
+        if (!tab.IsDirty && !tab.HasPendingTextEdits)
+            return true;
 
         var choice = AppDialog.ConfirmSave(tab.FileName, actionDescription);
-        if (choice == MessageBoxResult.Cancel) return false;
+        if (choice == MessageBoxResult.Cancel)
+            return false;
 
         if (choice == MessageBoxResult.Yes)
         {
             try
             {
+                if (tab.HasPendingTextEdits)
+                {
+                    await ApplyTextEditsAsync();
+                    return !tab.HasPendingTextEdits && !tab.IsDirty;
+                }
+
                 await RunBusyAsync($"Đang lưu \"{tab.FileName}\"...", () =>
                     tab.SavePendingAnnotationsAsync(_writerEngine));
             }
@@ -589,7 +614,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (ActiveTab is null || string.IsNullOrWhiteSpace(hex)) return;
         ActiveTab.SelectedColorHex = hex;
-        if (ActiveTab.SelectedAnnotation is not null)
+        if (ActiveTab.SelectedAnnotation is not null || ActiveTab.SelectedTextEdit is not null)
             ActiveTab.ApplyPropertiesToSelectedAnnotation();
     }
 
@@ -848,6 +873,73 @@ public partial class MainViewModel : ObservableObject
         ActiveTab?.ClearAllRedactionMarks();
         if (ActiveTool == ViewerToolMode.Redaction)
             ActiveTool = ViewerToolMode.SelectText;
+    }
+    [RelayCommand]
+    private void ClearTextEdits()
+    {
+        ActiveTab?.CommitActiveTextEdit();
+        ActiveTab?.ClearAllTextEdits();
+    }
+    [RelayCommand]
+    private void AlignTextEdit(string? mode)
+    {
+        if (ActiveTab is null || string.IsNullOrWhiteSpace(mode)) return;
+        ActiveTab.CommitActiveTextEdit();
+        ActiveTab.AlignSelectedTextEdit(mode);
+    }
+
+    [RelayCommand]
+    private async Task ApplyTextEditsAsync()
+    {
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        tab.CommitActiveFreeTextEdit();
+        tab.CommitActiveTextEdit();
+
+        var edits = tab.GetPendingTextEdits();
+        if (edits.Count == 0)
+        {
+            IsEditTextMode = true;
+            AppDialog.Info(
+                "Chưa có đoạn văn bản gốc nào được chỉnh sửa.\nHãy bấm trực tiếp lên dòng chữ cần sửa trên trang PDF.",
+                "Sửa văn bản gốc");
+            return;
+        }
+
+        var otherAnnots = tab.GetPendingNonRedactionAnnotations();
+        int stayPage = tab.CurrentPage;
+        string? currentPassword = tab.Password;
+
+        try
+        {
+            await RunBusyAsync($"Đang lưu {edits.Count} đoạn văn bản đã sửa vào PDF...", () =>
+                tab.ApplyInPlaceEditAsync(
+                    (src, dst) =>
+                    {
+                        if (otherAnnots.Count == 0)
+                        {
+                            _writerEngine.ApplyTextEdits(src, dst, edits, currentPassword);
+                            return;
+                        }
+
+                        string midTemp = Path.Combine(Path.GetTempPath(), $"pdfstudio_textedit_{Guid.NewGuid():N}.pdf");
+                        try
+                        {
+                            _writerEngine.SaveAnnotations(src, midTemp, otherAnnots, currentPassword);
+                            _writerEngine.ApplyTextEdits(midTemp, dst, edits, currentPassword);
+                        }
+                        finally
+                        {
+                            if (File.Exists(midTemp))
+                                try { File.Delete(midTemp); } catch { }
+                        }
+                    },
+                    pageToFocusAfterReload: stayPage));
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"Không thể lưu thay đổi văn bản gốc.\nChi tiết: {ex.Message}", "Lỗi sửa văn bản");
+        }
     }
 
     [RelayCommand]

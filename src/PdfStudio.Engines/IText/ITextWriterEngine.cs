@@ -177,6 +177,11 @@ public sealed class ITextWriterEngine : IPdfWriterEngine
         EnsureDistinctPaths(inputPath, outputPath);
         ITextDigitalSigner.Sign(inputPath, outputPath, options, pdfPassword);
     }
+    public void ApplyTextEdits(string inputPath, string outputPath, IReadOnlyList<TextEditPatch> edits, string? password = null)
+    {
+        EnsureDistinctPaths(inputPath, outputPath);
+        ITextTextEditApplier.Apply(inputPath, outputPath, edits, password);
+    }
 
     private static PdfReader CreateReader(string path, string? password = null)
     {

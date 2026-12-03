@@ -78,7 +78,7 @@ public partial class MainWindow : Window
         if (await _viewModel.ConfirmSaveAllDirtyTabsAsync())
         {
             _isForceClosing = true;
-            Close();
+            await Dispatcher.InvokeAsync(Close, DispatcherPriority.Normal);
         }
     }
 

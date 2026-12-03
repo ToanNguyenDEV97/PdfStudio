@@ -33,6 +33,7 @@ public partial class PdfPageViewModel : ObservableObject
     public ObservableCollection<HighlightBoxItem> SearchRects { get; } = [];
     // Lớp 3: Danh sách Ghi chú (Annotation) chưa lưu của trang
     public ObservableCollection<AnnotationItemViewModel> Annotations { get; } = [];
+    public ObservableCollection<TextEditItemViewModel> TextEdits { get; } = [];
 
     public double RenderedScale { get; set; }
 

@@ -64,6 +64,18 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     public int PendingRedactionCount => Pages.Sum(p => p.Annotations.Count(a => a.IsRedaction));
     public bool HasPendingRedactions => PendingRedactionCount > 0;
     public string PendingRedactionBannerText => $"Đã đánh dấu {PendingRedactionCount} vùng che phủ (chưa áp dụng)";
+    [ObservableProperty] private TextEditItemViewModel? _selectedTextEdit;
+
+    public int PendingTextEditCount => Pages.Sum(p => p.TextEdits.Count);
+    public bool HasPendingTextEdits => PendingTextEditCount > 0;
+    public string PendingTextEditBannerText => $"Đang sửa {PendingTextEditCount} đoạn văn bản gốc (chưa lưu vào PDF)";
+
+    private void NotifyTextEditStateChanged()
+    {
+        OnPropertyChanged(nameof(PendingTextEditCount));
+        OnPropertyChanged(nameof(HasPendingTextEdits));
+        OnPropertyChanged(nameof(PendingTextEditBannerText));
+    }
 
     partial void OnCommentSearchQueryChanged(string value) => RefreshComments();
     partial void OnSelectedCommentFilterChanged(string value) => RefreshComments();
@@ -124,6 +136,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(CanRedo));
             IsDirty = UndoManager.CanUndo;
             RefreshComments();
+            NotifyTextEditStateChanged();
         };
         _ = LoadAttachmentsAsync();
         RefreshComments();
@@ -711,6 +724,9 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
                 UndoManager.Clear();
                 IsDirty = false;
 
+                SelectedTextEdit = null;
+                NotifyTextEditStateChanged();
+
                 int clampedPage = Math.Clamp(targetPage, 1, Math.Max(1, Pages.Count));
                 CurrentPage = clampedPage;
                 if (Pages.Count > 0)
@@ -787,6 +803,9 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
     public void SelectAnnotation(AnnotationItemViewModel? item)
     {
+        if (item is not null)
+            SelectTextEdit(null);
+
         if (SelectedAnnotation is not null)
             SelectedAnnotation.IsSelected = false;
 
@@ -939,6 +958,11 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
     public void DeleteSelectedAnnotation()
     {
+        if (SelectedAnnotation is null && SelectedTextEdit is not null)
+        {
+            DeleteTextEdit(SelectedTextEdit);
+            return;
+        }
         if (SelectedAnnotation is null || SelectedAnnotation.IsEditing) return;
 
         var target = SelectedAnnotation;
@@ -997,6 +1021,34 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
     public void ToggleTextFormat(bool bold = false, bool italic = false, bool underline = false, bool strikethrough = false)
     {
+        if (SelectedAnnotation is null && SelectedTextEdit is not null)
+        {
+            var target = SelectedTextEdit;
+            bool oldB = target.IsBold, oldI = target.IsItalic, oldU = target.IsUnderline, oldS = target.IsStrikethrough;
+            bool newB = bold ? !oldB : oldB;
+            bool newI = italic ? !oldI : oldI;
+            bool newU = underline ? !oldU : oldU;
+            bool newS = strikethrough ? !oldS : oldS;
+
+            UndoManager.Execute(new DelegateUndoAction(
+                execute: () =>
+                {
+                    target.IsBold = newB;
+                    target.IsItalic = newI;
+                    target.IsUnderline = newU;
+                    target.IsStrikethrough = newS;
+                    SyncFormatFlagsFromTextEdit(target);
+                },
+                undo: () =>
+                {
+                    target.IsBold = oldB;
+                    target.IsItalic = oldI;
+                    target.IsUnderline = oldU;
+                    target.IsStrikethrough = oldS;
+                    SyncFormatFlagsFromTextEdit(target);
+                }));
+            return;
+        }
         if (bold) IsBoldSelected = !IsBoldSelected;
         if (italic) IsItalicSelected = !IsItalicSelected;
         if (underline) IsUnderlineSelected = !IsUnderlineSelected;
@@ -1008,6 +1060,11 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
     public void ApplyPropertiesToSelectedAnnotation()
     {
+        if (SelectedAnnotation is null && SelectedTextEdit is not null)
+        {
+            ApplyPropertiesToSelectedTextEdit();
+            return;
+        }
         if (SelectedAnnotation is null) return;
         var target = SelectedAnnotation;
 
@@ -1100,4 +1157,270 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         public void Execute() => execute();
         public void Undo() => undo();
     }
+    public void SelectTextEdit(TextEditItemViewModel? item)
+    {
+        if (item is not null)
+            SelectAnnotation(null);
+
+        if (SelectedTextEdit is not null && !ReferenceEquals(SelectedTextEdit, item))
+        {
+            SelectedTextEdit.IsSelected = false;
+            SelectedTextEdit.IsEditing = false;
+        }
+
+        SelectedTextEdit = item;
+        if (item is not null)
+        {
+            item.IsSelected = true;
+            SelectedFont = item.FontName;
+            SelectedFontSize = $"{Math.Round(item.FontSize)} pt";
+            SelectedColorHex = item.ColorHex;
+            SyncFormatFlagsFromTextEdit(item);
+        }
+    }
+
+    private void SyncFormatFlagsFromTextEdit(TextEditItemViewModel item)
+    {
+        IsBoldSelected = item.IsBold;
+        IsItalicSelected = item.IsItalic;
+        IsUnderlineSelected = item.IsUnderline;
+        IsStrikethroughSelected = item.IsStrikethrough;
+    }
+
+    private void ApplyPropertiesToSelectedTextEdit()
+    {
+        if (SelectedTextEdit is null) return;
+        var target = SelectedTextEdit;
+
+        string newFont = string.IsNullOrWhiteSpace(SelectedFont) ? target.FontName : SelectedFont;
+        double newSize = ParseFontSizePoints(SelectedFontSize, target.FontSize);
+        string newColor = string.IsNullOrWhiteSpace(SelectedColorHex) ? target.ColorHex : SelectedColorHex;
+
+        string oldFont = target.FontName;
+        double oldSize = target.FontSize;
+        string oldColor = target.ColorHex;
+
+        if (oldFont == newFont && Math.Abs(oldSize - newSize) < 0.05 && oldColor == newColor)
+            return;
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () =>
+            {
+                target.FontName = newFont;
+                target.FontSize = newSize;
+                target.ColorHex = newColor;
+            },
+            undo: () =>
+            {
+                target.FontName = oldFont;
+                target.FontSize = oldSize;
+                target.ColorHex = oldColor;
+            }));
+    }
+
+    private static double ParseFontSizePoints(string? sizeLabel, double fallback)
+    {
+        if (string.IsNullOrWhiteSpace(sizeLabel)) return fallback;
+        string digits = sizeLabel.Replace("pt", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+        return double.TryParse(digits, out double parsed) ? Math.Clamp(parsed, 6, 144) : fallback;
+    }
+
+    public bool CommitActiveTextEdit()
+    {
+        if (SelectedTextEdit is null || !SelectedTextEdit.IsEditing)
+            return false;
+
+        SelectedTextEdit.IsEditing = false;
+        return true;
+    }
+
+    public void BeginEditTextEdit(TextEditItemViewModel item)
+    {
+        SelectTextEdit(item);
+        item.IsEditing = true;
+    }
+
+    public TextEditItemViewModel? TryStartEditTextSegment(
+        int pageIndex,
+        PdfRect originalBounds,
+        string originalText,
+        string detectedFontName,
+        double detectedFontSize,
+        bool detectedBold,
+        bool detectedItalic,
+        string backgroundHex)
+    {
+        if (pageIndex < 0 || pageIndex >= Pages.Count) return null;
+        var page = Pages[pageIndex];
+
+        // Nếu vùng chữ này đã có khung sửa -> chọn và mở sửa lại thay vì tạo trùng
+        var existing = page.TextEdits.FirstOrDefault(t =>
+            Math.Abs(t.OriginalBounds.X - originalBounds.X) < 6
+            && Math.Abs(t.OriginalBounds.Y - originalBounds.Y) < 6);
+        if (existing is not null)
+        {
+            BeginEditTextEdit(existing);
+            return existing;
+        }
+
+        var item = new TextEditItemViewModel(
+            pageIndex,
+            originalBounds,
+            originalText,
+            detectedFontName,
+            detectedFontSize,
+            detectedBold,
+            detectedItalic,
+            colorHex: "#111827",
+            backgroundColorHex: backgroundHex);
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () =>
+            {
+                if (!page.TextEdits.Contains(item))
+                    page.TextEdits.Add(item);
+                BeginEditTextEdit(item);
+                NotifyTextEditStateChanged();
+            },
+            undo: () =>
+            {
+                if (SelectedTextEdit == item) SelectTextEdit(null);
+                page.TextEdits.Remove(item);
+                NotifyTextEditStateChanged();
+            }));
+
+        return item;
+    }
+
+    public void RecordTextEditMove(TextEditItemViewModel item, double oldX, double oldY, double newX, double newY)
+    {
+        if (Math.Abs(oldX - newX) < 0.5 && Math.Abs(oldY - newY) < 0.5) return;
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () => item.MoveTo(newX, newY),
+            undo: () => item.MoveTo(oldX, oldY)));
+    }
+
+    public void RecordTextEditResize(TextEditItemViewModel item, double oldW, double oldH, double newW, double newH)
+    {
+        if (Math.Abs(oldW - newW) < 0.5 && Math.Abs(oldH - newH) < 0.5) return;
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () => item.ResizeTo(newW, newH),
+            undo: () => item.ResizeTo(oldW, oldH)));
+    }
+    public void AlignSelectedTextEdit(string mode)
+    {
+        if (SelectedTextEdit is null) return;
+        var target = SelectedTextEdit;
+        if (target.PageIndex < 0 || target.PageIndex >= Pages.Count) return;
+
+        var page = Pages[target.PageIndex];
+        double oldX = target.X;
+        double oldY = target.Y;
+        double oldW = target.Width;
+        var oldAlign = target.Alignment;
+
+        double newX = oldX;
+        double newY = oldY;
+        double newW = oldW;
+        var newAlign = oldAlign;
+
+        switch (mode)
+        {
+            case "PageCenterH":
+                newX = Math.Max(0, (page.WidthPoints - oldW) / 2.0);
+                newAlign = TextHorizontalAlignment.Center;
+                break;
+
+            case "PageCenterV":
+                newY = Math.Max(0, (page.HeightPoints - target.Height) / 2.0);
+                break;
+
+            case "Left":
+                newX = Math.Min(48.0, Math.Max(0, page.WidthPoints * 0.08));
+                newAlign = TextHorizontalAlignment.Left;
+                break;
+
+            case "Right":
+                double rightMargin = Math.Min(48.0, page.WidthPoints * 0.08);
+                newX = Math.Max(0, page.WidthPoints - rightMargin - oldW);
+                newAlign = TextHorizontalAlignment.Right;
+                break;
+        }
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () =>
+            {
+                target.MoveTo(newX, newY);
+                target.ResizeTo(newW, target.Height, lockManualWidth: false);
+                target.Alignment = newAlign;
+            },
+            undo: () =>
+            {
+                target.MoveTo(oldX, oldY);
+                target.ResizeTo(oldW, target.Height, lockManualWidth: false);
+                target.Alignment = oldAlign;
+            }));
+    }
+
+    public void DeleteTextEdit(TextEditItemViewModel item)
+    {
+        if (item.PageIndex < 0 || item.PageIndex >= Pages.Count) return;
+        var page = Pages[item.PageIndex];
+        if (!page.TextEdits.Contains(item)) return;
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () =>
+            {
+                if (SelectedTextEdit == item) SelectTextEdit(null);
+                page.TextEdits.Remove(item);
+                NotifyTextEditStateChanged();
+            },
+            undo: () =>
+            {
+                if (!page.TextEdits.Contains(item))
+                    page.TextEdits.Add(item);
+                SelectTextEdit(item);
+                NotifyTextEditStateChanged();
+            }));
+    }
+
+    public void ClearAllTextEdits()
+    {
+        var targets = Pages
+            .SelectMany(p => p.TextEdits.Select(t => (Page: p, Item: t)))
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            NotifyTextEditStateChanged();
+            return;
+        }
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () =>
+            {
+                foreach (var (page, item) in targets)
+                {
+                    if (SelectedTextEdit == item) SelectTextEdit(null);
+                    page.TextEdits.Remove(item);
+                }
+                NotifyTextEditStateChanged();
+            },
+            undo: () =>
+            {
+                foreach (var (page, item) in targets)
+                {
+                    if (!page.TextEdits.Contains(item))
+                        page.TextEdits.Add(item);
+                }
+                NotifyTextEditStateChanged();
+            }));
+    }
+
+    public List<TextEditPatch> GetPendingTextEdits() =>
+        Pages.SelectMany(p => p.TextEdits)
+            .Select(t => t.ToPatch())
+            .ToList();
 }
