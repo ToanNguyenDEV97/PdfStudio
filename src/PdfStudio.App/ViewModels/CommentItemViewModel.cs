@@ -38,6 +38,7 @@ public partial class CommentItemViewModel : ObservableObject
             AnnotationType.Underline => ("Gạch dưới", "Đánh dấu", "(Đánh dấu gạch dưới văn bản)"),
             AnnotationType.Ink => ("Vẽ tay", "Vẽ tay & Ảnh", "(Nét vẽ tự do)"),
             AnnotationType.Image => ("Ảnh / Chữ ký", "Vẽ tay & Ảnh", "(Hình ảnh hoặc chữ ký)"),
+            AnnotationType.Redaction => ("Che phủ", "Che phủ", "(Vùng đánh dấu chờ che vĩnh viễn)"),
             _ => ("Ghi chú", "Ghi chú", "(Ghi chú)")
         };
 

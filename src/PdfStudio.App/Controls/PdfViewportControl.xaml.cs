@@ -22,6 +22,11 @@ public partial class PdfViewportControl : UserControl
     private int _inkPageIndex = -1;
     private Polyline? _activeInkPolyline;
     private readonly List<PdfPoint> _activeInkPoints = [];
+    // Trạng thái khoanh vùng Che phủ (Redaction)
+    private bool _isDrawingRedaction;
+    private int _redactionPageIndex = -1;
+    private Point _redactionStartPoint;
+    private Rectangle? _activeRedactionRect;
 
     // Trạng thái Kéo di chuyển ghi chú
     private bool _isDraggingAnnotation;
@@ -253,6 +258,24 @@ public partial class PdfViewportControl : UserControl
                 canvas.CaptureMouse();
                 break;
             }
+            case ViewerToolMode.Redaction:
+            {
+                _isDrawingRedaction = true;
+                _redactionPageIndex = pageIndex;
+                _redactionStartPoint = pt;
+
+                _activeRedactionRect = canvas.Children.OfType<Rectangle>().LastOrDefault();
+                if (_activeRedactionRect is not null)
+                {
+                    Canvas.SetLeft(_activeRedactionRect, pt.X);
+                    Canvas.SetTop(_activeRedactionRect, pt.Y);
+                    _activeRedactionRect.Width = 0;
+                    _activeRedactionRect.Height = 0;
+                    _activeRedactionRect.Visibility = Visibility.Visible;
+                }
+                canvas.CaptureMouse();
+                break;
+            }
         }
     }
 
@@ -260,6 +283,24 @@ public partial class PdfViewportControl : UserControl
     {
         if (sender is not Canvas canvas) return;
         var mainVm = GetMainVm();
+
+        if (_isDrawingRedaction && _activeRedactionRect is not null)
+        {
+            Point pt = e.GetPosition(canvas);
+            double clampedX = Math.Clamp(pt.X, 0, canvas.Width);
+            double clampedY = Math.Clamp(pt.Y, 0, canvas.Height);
+
+            double x = Math.Min(_redactionStartPoint.X, clampedX);
+            double y = Math.Min(_redactionStartPoint.Y, clampedY);
+            double w = Math.Abs(clampedX - _redactionStartPoint.X);
+            double h = Math.Abs(clampedY - _redactionStartPoint.Y);
+
+            Canvas.SetLeft(_activeRedactionRect, x);
+            Canvas.SetTop(_activeRedactionRect, y);
+            _activeRedactionRect.Width = w;
+            _activeRedactionRect.Height = h;
+            return;
+        }
 
         if (_isDrawingInk && _activeInkPolyline is not null)
         {
@@ -277,7 +318,7 @@ public partial class PdfViewportControl : UserControl
         {
             canvas.Cursor = IsHandModeActive() ? Cursors.Hand
                 : mainVm?.ActiveTool is ViewerToolMode.SelectText or ViewerToolMode.Highlight or ViewerToolMode.Underline ? Cursors.IBeam
-                : mainVm?.ActiveTool is ViewerToolMode.Ink or ViewerToolMode.StickyNote or ViewerToolMode.FreeText ? Cursors.Cross
+                : mainVm?.ActiveTool is ViewerToolMode.Ink or ViewerToolMode.StickyNote or ViewerToolMode.FreeText or ViewerToolMode.Redaction ? Cursors.Cross
                 : Cursors.Arrow;
             return;
         }
@@ -302,6 +343,37 @@ public partial class PdfViewportControl : UserControl
     private void PageOverlay_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         var mainVm = GetMainVm();
+
+        if (_isDrawingRedaction)
+        {
+            _isDrawingRedaction = false;
+            if (sender is Canvas redactCanvas) redactCanvas.ReleaseMouseCapture();
+
+            if (_activeRedactionRect is not null)
+            {
+                double x = Canvas.GetLeft(_activeRedactionRect);
+                double y = Canvas.GetTop(_activeRedactionRect);
+                double w = _activeRedactionRect.Width;
+                double h = _activeRedactionRect.Height;
+
+                _activeRedactionRect.Visibility = Visibility.Collapsed;
+                _activeRedactionRect.Width = 0;
+                _activeRedactionRect.Height = 0;
+                _activeRedactionRect = null;
+
+                if (_currentTab is not null && w >= 6 && h >= 6)
+                {
+                    _currentTab.AddAnnotation(new PdfAnnotationModel
+                    {
+                        PageIndex = _redactionPageIndex,
+                        Type = AnnotationType.Redaction,
+                        Bounds = new PdfRect(x, y, w, h),
+                        ColorHex = "#DC2626"
+                    });
+                }
+            }
+            return;
+        }
 
         if (_isDrawingInk)
         {

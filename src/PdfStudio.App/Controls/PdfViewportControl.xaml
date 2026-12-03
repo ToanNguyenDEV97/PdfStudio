@@ -251,6 +251,17 @@
                                                                 Stretch="Fill"
                                                                 RenderOptions.BitmapScalingMode="HighQuality"
                                                                 Visibility="{Binding IsImage, Converter={StaticResource BoolToVis}}" />
+                                                            <!-- 7. Vùng đánh dấu Che phủ (Redaction) -->
+                                                            <Border Background="#3CDc2626"
+                                                                    BorderBrush="#DC2626"
+                                                                    BorderThickness="1.2"
+                                                                    Visibility="{Binding IsRedaction, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="CHE PHỦ"
+                                                                        FontSize="8.5" FontWeight="Bold"
+                                                                        Foreground="#991B1B" Opacity="0.85"
+                                                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                        IsHitTestVisible="False" />
+                                                            </Border>
 
                                                             <!-- Tay nắm co giãn góc dưới-phải -->
                                                             <Border Width="9" Height="9"
@@ -276,6 +287,14 @@
                                                   Stroke="#B91C1C" StrokeThickness="2"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                                   IsHitTestVisible="False" />
+                                        <!-- Khung chữ nhật tạm thời lúc đang kéo chuột khoanh vùng Che phủ -->
+                                        <Rectangle x:Name="LiveRedactionRect"
+                                                Fill="#35DC2626"
+                                                Stroke="#DC2626"
+                                                StrokeThickness="1.2"
+                                                StrokeDashArray="4 2"
+                                                Visibility="Collapsed"
+                                                IsHitTestVisible="False" />
                                     </Canvas>
                                 </Viewbox>
                             </Grid>
@@ -321,6 +340,38 @@
                 <Button Style="{StaticResource FlatIconButtonStyle}" ToolTip="Đóng (Esc)" Margin="4,0,0,0"
                         Command="{Binding DataContext.CloseSearchBarCommand, RelativeSource={RelativeSource AncestorType=Window}}">
                     <iconPacks:PackIconMaterial Kind="Close" Width="13" Height="13" />
+                </Button>
+            </StackPanel>
+        </Border>
+        <!-- Thanh thao tác nhanh khi có vùng đánh dấu Che phủ -->
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,14,0,0"
+                Padding="12,7"
+                Background="#FEF2F2"
+                BorderBrush="#FCA5A5"
+                BorderThickness="1"
+                CornerRadius="10"
+                Visibility="{Binding HasPendingRedactions, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+            <Border.Effect>
+                <DropShadowEffect Color="#991B1B" Opacity="0.14" BlurRadius="14" ShadowDepth="3" />
+            </Border.Effect>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <iconPacks:PackIconMaterial Kind="EyeOff" Width="15" Height="15"
+                                            Foreground="#DC2626" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding PendingRedactionBannerText}"
+                        FontSize="12" FontWeight="SemiBold"
+                        Foreground="#991B1B" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <Button Content="Áp dụng che vĩnh viễn"
+                        Style="{StaticResource PrimaryCrimsonButtonStyle}"
+                        Padding="10,4" FontSize="11.5"
+                        Command="{Binding DataContext.ApplyRedactionsCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                <Button Style="{StaticResource FlatIconButtonStyle}"
+                        Margin="6,0,0,0" Padding="5,3"
+                        ToolTip="Xóa toàn bộ vùng đánh dấu che phủ"
+                        Command="{Binding DataContext.ClearRedactionMarksCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                    <iconPacks:PackIconMaterial Kind="TrashCanOutline" Width="14" Height="14" Foreground="#B91C1C" />
                 </Button>
             </StackPanel>
         </Border>

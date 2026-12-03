@@ -10,7 +10,8 @@ public enum ViewerToolMode
     Underline,
     StickyNote,
     FreeText,
-    Ink
+    Ink,
+    Redaction
 }
 
 public sealed record PdfRect(double X, double Y, double Width, double Height);

@@ -13,6 +13,7 @@ public interface IPdfWriterEngine
     void RemoveWatermark(string inputPath, string outputPath, string? password = null);
     void AddAttachment(string inputPath, string outputPath, string attachmentFilePath, string? description = null, string? password = null);
     void RemoveAttachment(string inputPath, string outputPath, string keyName, string? password = null);
+    void ApplyRedactions(string inputPath, string outputPath, RedactionOptions options, string? password = null);
     void ProtectWithPassword(
         string inputPath,
         string outputPath,

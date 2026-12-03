@@ -104,6 +104,7 @@ public partial class MainViewModel : ObservableObject
     public bool IsStickyNoteTool => ActiveTool == ViewerToolMode.StickyNote;
     public bool IsFreeTextTool => ActiveTool == ViewerToolMode.FreeText;
     public bool IsInkTool => ActiveTool == ViewerToolMode.Ink;
+    public bool IsRedactionTool => ActiveTool == ViewerToolMode.Redaction;
 
     public bool IsEditTextMode
     {
@@ -576,6 +577,12 @@ public partial class MainViewModel : ObservableObject
         ActiveTool = ViewerToolMode.Ink;
         if (ActiveTab is not null) ActiveTab.SelectedColorHex = "#B91C1C";
     }
+    [RelayCommand]
+    private void SetRedactionTool()
+    {
+        ActiveTool = ViewerToolMode.Redaction;
+        if (ActiveTab is not null) ActiveTab.SelectedColorHex = "#DC2626";
+    }
 
     [RelayCommand]
     private void SelectColor(string? hex)
@@ -833,6 +840,139 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             AppDialog.Error($"Không thể mã hóa tệp.\nChi tiết: {ex.Message}", "Lỗi bảo mật");
+        }
+    }
+    [RelayCommand]
+    private void ClearRedactionMarks()
+    {
+        ActiveTab?.ClearAllRedactionMarks();
+        if (ActiveTool == ViewerToolMode.Redaction)
+            ActiveTool = ViewerToolMode.SelectText;
+    }
+
+    [RelayCommand]
+    private async Task ApplyRedactionsAsync()
+    {
+        if (ActiveTab is null || IsBusy) return;
+        var tab = ActiveTab;
+        tab.CommitActiveFreeTextEdit();
+
+        var areas = tab.GetPendingRedactionAreas();
+        if (areas.Count == 0)
+        {
+            ActiveTool = ViewerToolMode.Redaction;
+            AppDialog.Info(
+                "Chưa có vùng đánh dấu che phủ nào.\nCông cụ \"Che phủ\" đã được bật — hãy kéo chuột khoanh trực tiếp các vùng cần che rồi nhấn \"Áp dụng che vĩnh viễn\".",
+                "Che vĩnh viễn (Redaction)");
+            return;
+        }
+
+        var pageNumbers = areas.Select(a => a.PageIndex + 1).Distinct().OrderBy(p => p).ToList();
+        var dialog = new RedactionDialog(areas.Count, pageNumbers)
+        {
+            Owner = Application.Current.MainWindow
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        var options = new RedactionOptions
+        {
+            Areas = areas,
+            FillColorHex = dialog.SelectedFillColorHex,
+            RenderDpi = 250
+        };
+
+        var nonRedactionAnnots = tab.GetPendingNonRedactionAnnotations();
+        bool needSyncOtherAnnots = tab.IsDirty && nonRedactionAnnots.Count > 0;
+        string? currentPassword = tab.Password;
+
+        if (dialog.SaveAsCopy)
+        {
+            var saveDialog = new SaveFileDialog
+            {
+                Title = "Lưu tệp PDF đã che vĩnh viễn",
+                Filter = "PDF Files (*.pdf)|*.pdf",
+                FileName = $"{Path.GetFileNameWithoutExtension(tab.FileName)}_da_che.pdf"
+            };
+
+            if (saveDialog.ShowDialog() != true) return;
+
+            string sourcePath = tab.FilePath;
+            string outputPath = saveDialog.FileName;
+
+            try
+            {
+                bool completed = await RunBusyAsync($"Đang che vĩnh viễn {areas.Count} vùng trên {pageNumbers.Count} trang...", () =>
+                    Task.Run(() =>
+                    {
+                        if (!needSyncOtherAnnots)
+                        {
+                            _writerEngine.ApplyRedactions(sourcePath, outputPath, options, currentPassword);
+                            return;
+                        }
+
+                        string midTemp = Path.Combine(Path.GetTempPath(), $"pdfstudio_redact_{Guid.NewGuid():N}.pdf");
+                        try
+                        {
+                            _writerEngine.SaveAnnotations(sourcePath, midTemp, nonRedactionAnnots, currentPassword);
+                            _writerEngine.ApplyRedactions(midTemp, outputPath, options, currentPassword);
+                        }
+                        finally
+                        {
+                            if (File.Exists(midTemp))
+                                try { File.Delete(midTemp); } catch { }
+                        }
+                    }));
+
+                if (completed)
+                {
+                    AppDialog.Success(
+                        $"Đã che vĩnh viễn {areas.Count} vùng nhạy cảm và lưu bản sao thành công.",
+                        "Che vĩnh viễn");
+                    OpenDocumentFromPath(outputPath);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppDialog.Error($"Không thể che vĩnh viễn tệp PDF.\nChi tiết: {ex.Message}", "Lỗi che vĩnh viễn");
+            }
+        }
+        else
+        {
+            int stayPage = tab.CurrentPage;
+            try
+            {
+                await RunBusyAsync($"Đang che vĩnh viễn {areas.Count} vùng trên {pageNumbers.Count} trang...", () =>
+                    tab.ApplyInPlaceEditAsync(
+                        (src, dst) =>
+                        {
+                            if (!needSyncOtherAnnots)
+                            {
+                                _writerEngine.ApplyRedactions(src, dst, options, currentPassword);
+                                return;
+                            }
+
+                            string midTemp = Path.Combine(Path.GetTempPath(), $"pdfstudio_redact_{Guid.NewGuid():N}.pdf");
+                            try
+                            {
+                                _writerEngine.SaveAnnotations(src, midTemp, nonRedactionAnnots, currentPassword);
+                                _writerEngine.ApplyRedactions(midTemp, dst, options, currentPassword);
+                            }
+                            finally
+                            {
+                                if (File.Exists(midTemp))
+                                    try { File.Delete(midTemp); } catch { }
+                            }
+                        },
+                        pageToFocusAfterReload: stayPage));
+
+                AppDialog.Success($"Đã che vĩnh viễn {areas.Count} vùng nhạy cảm trên tệp hiện tại.", "Che vĩnh viễn");
+            }
+            catch (Exception ex)
+            {
+                AppDialog.Error($"Không thể che vĩnh viễn tệp PDF.\nChi tiết: {ex.Message}", "Lỗi che vĩnh viễn");
+            }
         }
     }
     [RelayCommand]

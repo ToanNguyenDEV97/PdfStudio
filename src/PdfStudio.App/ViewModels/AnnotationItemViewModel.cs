@@ -29,7 +29,7 @@ public partial class AnnotationItemViewModel : ObservableObject
     private bool _isSelected;
 
     public bool IsImage => Model.Type == AnnotationType.Image;
-    public bool ShowResizeHandle => IsSelected && (IsImage || Model.Type == AnnotationType.FreeText);
+    public bool ShowResizeHandle => IsSelected && (IsImage || IsFreeText || IsRedaction);
     public ImageSource? ImageSource { get; }
 
     [ObservableProperty]
@@ -81,6 +81,7 @@ public partial class AnnotationItemViewModel : ObservableObject
     public bool IsFreeTextDisplay => IsFreeText && !IsEditing;
     public bool IsFreeTextEditing => IsFreeText && IsEditing;
     public bool IsInk => Type == AnnotationType.Ink;
+    public bool IsRedaction => Model.Type == AnnotationType.Redaction;
 
     public Brush AccentBrush => CreateBrush(ColorHex, 1.0);
     public Brush HighlightFillBrush => CreateBrush(ColorHex, Model.Opacity);

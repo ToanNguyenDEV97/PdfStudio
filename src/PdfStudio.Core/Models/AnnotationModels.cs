@@ -7,7 +7,8 @@ public enum AnnotationType
     StickyNote,
     FreeText,
     Ink,
-    Image
+    Image,
+    Redaction
 }
 
 public sealed record PdfPoint(double X, double Y);

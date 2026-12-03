@@ -161,6 +161,11 @@ public sealed class ITextWriterEngine : IPdfWriterEngine
         EnsureDistinctPaths(inputPath, outputPath);
         ITextAttachmentService.Remove(inputPath, outputPath, keyName, password);
     }
+    public void ApplyRedactions(string inputPath, string outputPath, RedactionOptions options, string? password = null)
+    {
+        EnsureDistinctPaths(inputPath, outputPath);
+        ITextRedactionApplier.Apply(inputPath, outputPath, options, password);
+    }
 
     private static PdfReader CreateReader(string path, string? password = null)
     {

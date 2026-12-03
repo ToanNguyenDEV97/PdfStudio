@@ -54,13 +54,16 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     private readonly List<PdfExternalComment> _externalComments = [];
 
     public ObservableCollection<CommentItemViewModel> FilteredComments { get; } = [];
-    public string[] CommentFilterOptions { get; } = ["Tất cả", "Ghi chú", "Thêm chữ", "Đánh dấu", "Vẽ tay & Ảnh"];
+    public string[] CommentFilterOptions { get; } = ["Tất cả", "Ghi chú", "Thêm chữ", "Đánh dấu", "Che phủ", "Vẽ tay & Ảnh"];
 
     [ObservableProperty] private string _commentSearchQuery = string.Empty;
     [ObservableProperty] private string _selectedCommentFilter = "Tất cả";
     [ObservableProperty] private int _totalCommentsCount;
 
     public bool HasFilteredComments => FilteredComments.Count > 0;
+    public int PendingRedactionCount => Pages.Sum(p => p.Annotations.Count(a => a.IsRedaction));
+    public bool HasPendingRedactions => PendingRedactionCount > 0;
+    public string PendingRedactionBannerText => $"Đã đánh dấu {PendingRedactionCount} vùng che phủ (chưa áp dụng)";
 
     partial void OnCommentSearchQueryChanged(string value) => RefreshComments();
     partial void OnSelectedCommentFilterChanged(string value) => RefreshComments();
@@ -120,6 +123,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(CanUndo));
             OnPropertyChanged(nameof(CanRedo));
             IsDirty = UndoManager.CanUndo;
+            RefreshComments();
         };
         _ = LoadAttachmentsAsync();
         RefreshComments();
@@ -279,6 +283,9 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(HasFilteredComments));
+        OnPropertyChanged(nameof(PendingRedactionCount));
+        OnPropertyChanged(nameof(HasPendingRedactions));
+        OnPropertyChanged(nameof(PendingRedactionBannerText));
     }
     public void GoToPreviousPage()
     {
@@ -726,6 +733,57 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     // =========================================================
     public IReadOnlyList<PdfAnnotationModel> GetPendingAnnotations() =>
         Pages.SelectMany(p => p.Annotations).Select(a => a.Model).ToList();
+    public List<RedactionArea> GetPendingRedactionAreas() =>
+        Pages.SelectMany(p => p.Annotations)
+            .Where(a => a.IsRedaction && !a.IsNewDraft)
+            .Select(a => new RedactionArea(a.PageIndex, a.Model.Bounds))
+            .ToList();
+
+    public List<PdfAnnotationModel> GetPendingNonRedactionAnnotations() =>
+        Pages.SelectMany(p => p.Annotations)
+            .Where(a => !a.IsRedaction && !a.IsNewDraft)
+            .Select(a => a.Model)
+            .ToList();
+
+    private void NotifyRedactionStateChanged()
+    {
+        OnPropertyChanged(nameof(PendingRedactionCount));
+        OnPropertyChanged(nameof(HasPendingRedactions));
+        OnPropertyChanged(nameof(PendingRedactionBannerText));
+    }
+
+    public void ClearAllRedactionMarks()
+    {
+        var targets = Pages
+            .SelectMany(p => p.Annotations.Where(a => a.IsRedaction).Select(a => (Page: p, Item: a)))
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            NotifyRedactionStateChanged();
+            return;
+        }
+
+        UndoManager.Execute(new DelegateUndoAction(
+            execute: () =>
+            {
+                foreach (var (page, item) in targets)
+                {
+                    if (SelectedAnnotation == item) SelectAnnotation(null);
+                    page.Annotations.Remove(item);
+                }
+                NotifyRedactionStateChanged();
+            },
+            undo: () =>
+            {
+                foreach (var (page, item) in targets)
+                {
+                    if (!page.Annotations.Contains(item))
+                        page.Annotations.Add(item);
+                }
+                NotifyRedactionStateChanged();
+            }));
+    }
 
     public void SelectAnnotation(AnnotationItemViewModel? item)
     {

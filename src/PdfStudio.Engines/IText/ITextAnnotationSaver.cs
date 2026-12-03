@@ -71,6 +71,7 @@ internal static class ITextAnnotationSaver
                 AnnotationType.FreeText => CreateFreeTextAnnotation(pdfDoc, page, item),
                 AnnotationType.Ink => CreateInkAnnotation(pdfDoc, page, item),
                 AnnotationType.Image => CreateImageAnnotation(pdfDoc, page, item),
+                AnnotationType.Redaction => CreateRedactionDraftAnnotation(page, item),
                 _ => null
             };
 
@@ -152,6 +153,15 @@ internal static class ITextAnnotationSaver
         canvas.RestoreState();
         var annot = PdfAnnotation.MakeAnnotation(dict);
         annot.SetNormalAppearance(appearance.GetPdfObject());
+        return annot;
+    }
+    private static PdfAnnotation CreateRedactionDraftAnnotation(PdfPage page, PdfAnnotationModel item)
+    {
+        Rectangle pdfRect = ToPdfRect(page, item.Bounds);
+        var annot = new PdfSquareAnnotation(pdfRect);
+        annot.SetColor(new DeviceRgb(220, 38, 38));
+        annot.SetTitle(new PdfString("Redaction"));
+        annot.SetContents("Vùng đánh dấu chờ che vĩnh viễn");
         return annot;
     }
 

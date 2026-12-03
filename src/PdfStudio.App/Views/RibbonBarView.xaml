@@ -242,12 +242,16 @@
                             <TextBlock Text="Sửa văn bản" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <Button Style="{StaticResource RibbonLargeButtonStyle}" IsEnabled="False" Opacity="0.45" ToolTip="Sắp ra mắt">
+                    <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                IsChecked="{Binding IsRedactionTool, Mode=OneWay}"
+                                IsEnabled="{Binding HasActiveTab}"
+                                Command="{Binding SetRedactionToolCommand}"
+                                ToolTip="Khoanh vùng dữ liệu nhạy cảm cần che vĩnh viễn">
                         <StackPanel HorizontalAlignment="Center">
                             <iconPacks:PackIconMaterial Kind="EyeOff" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#DC2626" />
                             <TextBlock Text="Che phủ" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
-                    </Button>
+                    </ToggleButton>
                     <Button Style="{StaticResource RibbonLargeButtonStyle}" IsEnabled="False" Opacity="0.45" ToolTip="Sắp ra mắt">
                         <StackPanel HorizontalAlignment="Center">
                             <iconPacks:PackIconMaterial Kind="Certificate" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#2563EB" />
@@ -372,7 +376,10 @@
                             <TextBlock Text="Nén file" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource RibbonLargeButtonStyle}" IsEnabled="False" Opacity="0.45" ToolTip="Sắp ra mắt">
+                    <Button Style="{StaticResource RibbonLargeButtonStyle}"
+                            Command="{Binding ApplyRedactionsCommand}"
+                            IsEnabled="{Binding HasActiveTab}"
+                            ToolTip="Xóa vĩnh viễn dữ liệu bên dưới các vùng đã đánh dấu Che phủ">
                         <StackPanel HorizontalAlignment="Center">
                             <iconPacks:PackIconMaterial Kind="EyeOff" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#DC2626" />
                             <TextBlock Text="Che vĩnh viễn" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
