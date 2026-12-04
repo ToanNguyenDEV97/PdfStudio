@@ -579,8 +579,9 @@ public partial class MainViewModel : ObservableObject
         {
             string? updated = AppDialog.Prompt(
                 "Sửa nội dung ghi chú",
-                $"Nhập nội dung ghi chú cho Trang {item.PageNumber}:",
-                target.TextContent);
+                $"Nhập nội dung ghi chú cho Trang {item.PageNumber} (Ctrl+Enter để lưu):",
+                target.TextContent,
+                isMultiline: true);
 
             if (updated is not null)
                 ActiveTab.UpdateAnnotationText(target, updated.Trim());

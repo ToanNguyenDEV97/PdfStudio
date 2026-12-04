@@ -307,12 +307,10 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
             double scaleX = visualW > 0 ? muBounds.Width / visualW : 1.0;
             double scaleY = visualH > 0 ? muBounds.Height / visualH : 1.0;
 
-            var result = new List<PageCharInfo>();
-            PageCharInfo? prev = null;
-
-            // >>> [4] Bỏ qua các ký tự cũ nằm bên dưới vùng đã phủ trắng khi sửa văn bản
             _pageTextMasks.TryGetValue(pageIndex, out var pageMasks);
             var letters = page.Letters;
+
+            var rawGlyphs = new List<(int LetterIdx, char Ch, double X, double Y, double W, double H, double OriginX, double OriginY, string FontName, double FontSize)>();
 
             for (int letterIdx = 0; letterIdx < letters.Count; letterIdx++)
             {
@@ -329,51 +327,125 @@ public sealed class MuPdfReaderEngine : IPdfReaderEngine
 
                 var (originX, originY) = ToVisualPoint(letter.StartBaseLine.X, letter.StartBaseLine.Y, cropBox, rot, cropBoxSwapped, scaleX, scaleY);
 
-                // Tách đều các ký tự ghép (ví dụ ligature "fi", "fl") để Ctrl+F và Ctrl+C đủ chữ
                 int len = letter.Value.Length;
                 double charWidth = w / len;
-
                 for (int k = 0; k < len; k++)
                 {
-                    char ch = letter.Value[k];
-                    double cx = x + k * charWidth;
+                    rawGlyphs.Add((
+                        letterIdx,
+                        letter.Value[k],
+                        x + k * charWidth,
+                        y,
+                        Math.Max(1, charWidth),
+                        h,
+                        originX + k * charWidth,
+                        originY,
+                        fontName,
+                        fontSize));
+                }
+            }
 
-                    if (prev is not null)
+            // 1. Khử các ký tự trùng tọa độ giữa lớp cũ và lớp mới (giữ lớp vẽ sau nằm trên cùng)
+            var deduped = new List<(int LetterIdx, char Ch, double X, double Y, double W, double H, double OriginX, double OriginY, string FontName, double FontSize)>(rawGlyphs.Count);
+            for (int i = rawGlyphs.Count - 1; i >= 0; i--)
+            {
+                var g = rawGlyphs[i];
+                bool isCombining = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(g.Ch)
+                    == System.Globalization.UnicodeCategory.NonSpacingMark;
+
+                if (!char.IsWhiteSpace(g.Ch) && !isCombining)
+                {
+                    bool coveredByNewer = false;
+                    for (int j = 0; j < deduped.Count; j++)
                     {
-                        bool newLine = Math.Abs(originY - prev.OriginY) > Math.Max(4.0, fontSize * 0.45);
-                        if (newLine)
+                        var top = deduped[j];
+                        if (char.IsWhiteSpace(top.Ch)) continue;
+
+                        double ix0 = Math.Max(g.X, top.X);
+                        double iy0 = Math.Max(g.Y, top.Y);
+                        double ix1 = Math.Min(g.X + g.W, top.X + top.W);
+                        double iy1 = Math.Min(g.Y + g.H, top.Y + top.H);
+                        if (ix1 > ix0 && iy1 > iy0)
                         {
-                            result.Add(new PageCharInfo(
-                                '\n',
-                                new PdfRect(prev.Bounds.X + prev.Bounds.Width, prev.Bounds.Y, 0, prev.Bounds.Height),
-                                prev.OriginX,
-                                prev.OriginY,
-                                prev.FontName,
-                                prev.FontSize));
-                        }
-                        else if (k == 0)
-                        {
-                            double gap = cx - (prev.Bounds.X + prev.Bounds.Width);
-                            if (gap > Math.Max(1.8, fontSize * 0.22) && prev.Character != ' ' && ch != ' ')
+                            double interArea = (ix1 - ix0) * (iy1 - iy0);
+                            double minArea = Math.Min(g.W * g.H, top.W * top.H);
+                            if (minArea > 0 && (interArea / minArea) >= 0.55)
                             {
-                                result.Add(new PageCharInfo(
-                                    ' ',
-                                    new PdfRect(prev.Bounds.X + prev.Bounds.Width, y, gap, h),
-                                    originX,
-                                    originY,
-                                    fontName,
-                                    fontSize));
+                                coveredByNewer = true;
+                                break;
                             }
                         }
                     }
 
+                    if (coveredByNewer) continue;
+                }
+
+                deduped.Add(g);
+            }
+
+            // 2. Gom theo từng dòng hiển thị (từ trên xuống dưới, từ trái sang phải) để bôi đen không bị nhảy cóc
+            deduped.Sort((a, b) => a.OriginY.CompareTo(b.OriginY));
+            var lines = new List<List<(int LetterIdx, char Ch, double X, double Y, double W, double H, double OriginX, double OriginY, string FontName, double FontSize)>>();
+            foreach (var g in deduped)
+            {
+                var matchedLine = lines.LastOrDefault(line =>
+                {
+                    var refG = line[0];
+                    double tol = Math.Max(3.5, Math.Min(g.FontSize, refG.FontSize) * 0.45);
+                    return Math.Abs(g.OriginY - refG.OriginY) <= tol;
+                });
+
+                if (matchedLine is not null)
+                    matchedLine.Add(g);
+                else
+                    lines.Add([g]);
+            }
+
+            var result = new List<PageCharInfo>(deduped.Count + lines.Count);
+            PageCharInfo? prev = null;
+
+            foreach (var line in lines)
+            {
+                line.Sort((a, b) => a.X.CompareTo(b.X));
+
+                if (prev is not null)
+                {
+                    result.Add(new PageCharInfo(
+                        '\n',
+                        new PdfRect(prev.Bounds.X + prev.Bounds.Width, prev.Bounds.Y, 0, prev.Bounds.Height),
+                        prev.OriginX,
+                        prev.OriginY,
+                        prev.FontName,
+                        prev.FontSize));
+                    prev = null;
+                }
+
+                foreach (var g in line)
+                {
+                    if (prev is not null)
+                    {
+                        double gap = g.X - (prev.Bounds.X + prev.Bounds.Width);
+                        if (gap > Math.Max(1.8, g.FontSize * 0.22) && prev.Character != ' ' && g.Ch != ' ')
+                        {
+                            // Giới hạn bề rộng dấu cách để không kéo dải xanh băng ngang vùng trống
+                            double spaceW = Math.Min(gap, Math.Max(3.0, g.FontSize * 0.5));
+                            result.Add(new PageCharInfo(
+                                ' ',
+                                new PdfRect(prev.Bounds.X + prev.Bounds.Width, g.Y, spaceW, g.H),
+                                g.OriginX,
+                                g.OriginY,
+                                g.FontName,
+                                g.FontSize));
+                        }
+                    }
+
                     var info = new PageCharInfo(
-                        ch,
-                        new PdfRect(cx, y, Math.Max(1, charWidth), h),
-                        originX + k * charWidth,
-                        originY,
-                        fontName,
-                        fontSize);
+                        g.Ch,
+                        new PdfRect(g.X, g.Y, g.W, g.H),
+                        g.OriginX,
+                        g.OriginY,
+                        g.FontName,
+                        g.FontSize);
 
                     result.Add(info);
                     prev = info;

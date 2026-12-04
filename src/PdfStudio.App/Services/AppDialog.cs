@@ -42,9 +42,14 @@ public static class AppDialog
             secondaryText: "Không lưu",
             cancelText: "Hủy");
 
-    public static string? Prompt(string title, string message, string defaultValue = "", bool isPassword = false)
+    public static string? Prompt(
+        string title,
+        string message,
+        string defaultValue = "",
+        bool isPassword = false,
+        bool isMultiline = false)
     {
-        var dialog = new PromptDialog(title, message, defaultValue, isPassword);
+        var dialog = new PromptDialog(title, message, defaultValue, isPassword, isMultiline);
         AttachOwner(dialog);
         return dialog.ShowDialog() == true ? dialog.InputValue : null;
     }

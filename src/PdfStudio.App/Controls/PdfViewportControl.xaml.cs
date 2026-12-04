@@ -69,12 +69,27 @@ public partial class PdfViewportControl : UserControl
     private int _selectingPageIndex = -1;
     private int _selectionAnchorCharIndex = -1;
     private IReadOnlyList<PageCharInfo>? _activePageChars;
+    // Trạng thái thanh công cụ nổi khi bôi đen chữ
+    private Canvas? _miniToolbarPageCanvas;
+    private int _miniToolbarPageIndex = -1;
+    private PdfRect _miniToolbarSelectionBounds = new(0, 0, 0, 0);
+    private List<PdfRect> _miniToolbarSelectionQuads = [];
 
     public PdfViewportControl()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         Loaded += (_, _) => TriggerVisibleRender();
+        PreviewKeyDown += OnViewportPreviewKeyDown;
+    }
+    private void OnViewportPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && SelectionMiniToolbar.Visibility == Visibility.Visible)
+        {
+            _currentTab?.ClearSelection();
+            HideSelectionMiniToolbar();
+            e.Handled = true;
+        }
     }
 
     public void FocusSearchInput()
@@ -96,6 +111,7 @@ public partial class PdfViewportControl : UserControl
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        HideSelectionMiniToolbar();
         if (_currentTab is not null)
         {
             _currentTab.ScrollToPageRequested -= OnScrollToPageRequested;
@@ -150,8 +166,11 @@ public partial class PdfViewportControl : UserControl
             Dispatcher.InvokeAsync(() => OnScrollToPageRequested(pageIndex));
     }
 
-    private void MainScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e) =>
+    private void MainScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
         TriggerVisibleRender();
+        UpdateSelectionMiniToolbarPosition();
+    }
 
     private void MainScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
@@ -216,6 +235,7 @@ public partial class PdfViewportControl : UserControl
 
         _currentTab.SelectTextEdit(null);
         _currentTab.ClearSelection();
+        HideSelectionMiniToolbar();
         _currentTab.SelectAnnotation(null);
 
         switch (mainVm.ActiveTool)
@@ -224,11 +244,19 @@ public partial class PdfViewportControl : UserControl
             case ViewerToolMode.Highlight:
             case ViewerToolMode.Underline:
             {
-                var chars = await _currentTab.GetPageCharsAsync(pageIndex);
+                var rawChars = await _currentTab.GetPageCharsAsync(pageIndex);
+                var chars = FilterVisibleChars(rawChars, _currentTab.Pages[pageIndex]);
                 if (chars.Count == 0) return;
 
                 int hitIndex = FindClosestCharIndex(chars, pt);
                 if (hitIndex < 0) return;
+
+                if (mainVm.ActiveTool == ViewerToolMode.SelectText && e.ClickCount == 2)
+                {
+                    if (SelectWordAroundIndex(pageIndex, chars, hitIndex))
+                        ShowSelectionMiniToolbar(canvas, pageIndex);
+                    return;
+                }
 
                 _isSelectingText = true;
                 _selectingPageIndex = pageIndex;
@@ -239,7 +267,10 @@ public partial class PdfViewportControl : UserControl
             }
             case ViewerToolMode.StickyNote:
             {
-                string? note = AppDialog.Prompt("Thêm Sticky Note", "Nhập nội dung ghi chú:");
+                string? note = AppDialog.Prompt(
+                    "Thêm Sticky Note",
+                    "Nhập nội dung ghi chú (Enter để xuống dòng, Ctrl+Enter để lưu):",
+                    isMultiline: true);
                 if (!string.IsNullOrWhiteSpace(note))
                 {
                     _currentTab.AddAnnotation(new PdfAnnotationModel
@@ -450,34 +481,45 @@ public partial class PdfViewportControl : UserControl
 
         if (!_isSelectingText) return;
         _isSelectingText = false;
-        if (sender is Canvas canvas) canvas.ReleaseMouseCapture();
+        Canvas? canvas = sender as Canvas;
+        canvas?.ReleaseMouseCapture();
 
-        // Nếu đang bật công cụ Highlight hoặc Gạch dưới -> chuyển vùng vừa bôi đen thành Annotation
-        if (_currentTab is not null && mainVm?.ActiveTool is ViewerToolMode.Highlight or ViewerToolMode.Underline)
+        if (_currentTab is null || _selectingPageIndex < 0 || _selectingPageIndex >= _currentTab.Pages.Count)
+            return;
+
+        var pageVm = _currentTab.Pages[_selectingPageIndex];
+        if (pageVm.SelectionRects.Count == 0)
+            return;
+
+        // Nếu đang bật công cụ Highlight hoặc Gạch dưới -> tạo ngay ghi chú
+        if (mainVm?.ActiveTool is ViewerToolMode.Highlight or ViewerToolMode.Underline)
         {
-            var pageVm = _currentTab.Pages[_selectingPageIndex];
-            if (pageVm.SelectionRects.Count > 0)
+            var quads = pageVm.SelectionRects
+                .Select(r => new PdfRect(r.X, r.Y, r.Width, r.Height))
+                .ToList();
+
+            double minX = quads.Min(r => r.X);
+            double minY = quads.Min(r => r.Y);
+            double maxX = quads.Max(r => r.X + r.Width);
+            double maxY = quads.Max(r => r.Y + r.Height);
+
+            _currentTab.AddAnnotation(new PdfAnnotationModel
             {
-                var quads = pageVm.SelectionRects
-                    .Select(r => new PdfRect(r.X, r.Y, r.Width, r.Height))
-                    .ToList();
+                PageIndex = _selectingPageIndex,
+                Type = mainVm.ActiveTool == ViewerToolMode.Underline ? AnnotationType.Underline : AnnotationType.Highlight,
+                Bounds = new PdfRect(minX, minY, maxX - minX, maxY - minY),
+                QuadRects = quads,
+                ColorHex = _currentTab.SelectedColorHex,
+                StrokeThickness = _currentTab.SelectedStrokeThickness
+            });
+            _currentTab.ClearSelection();
+            return;
+        }
 
-                double minX = quads.Min(r => r.X);
-                double minY = quads.Min(r => r.Y);
-                double maxX = quads.Max(r => r.X + r.Width);
-                double maxY = quads.Max(r => r.Y + r.Height);
-
-                _currentTab.AddAnnotation(new PdfAnnotationModel
-                {
-                    PageIndex = _selectingPageIndex,
-                    Type = mainVm.ActiveTool == ViewerToolMode.Underline ? AnnotationType.Underline : AnnotationType.Highlight,
-                    Bounds = new PdfRect(minX, minY, maxX - minX, maxY - minY),
-                    QuadRects = quads,
-                    ColorHex = _currentTab.SelectedColorHex,
-                    StrokeThickness = _currentTab.SelectedStrokeThickness
-                });
-                _currentTab.ClearSelection();
-            }
+        // Ở chế độ Chọn chữ (SelectText) -> hiện Floating Mini Toolbar ngay trên vùng chọn
+        if (mainVm?.ActiveTool == ViewerToolMode.SelectText && canvas is not null)
+        {
+            ShowSelectionMiniToolbar(canvas, _selectingPageIndex);
         }
     }
 
@@ -503,7 +545,11 @@ public partial class PdfViewportControl : UserControl
 
             if (annot.IsStickyNote)
             {
-                string? updated = AppDialog.Prompt("Sửa nội dung Sticky Note", "Cập nhật nội dung:", annot.TextContent);
+                string? updated = AppDialog.Prompt(
+                    "Sửa nội dung Sticky Note",
+                    "Cập nhật nội dung (Enter để xuống dòng, Ctrl+Enter để lưu):",
+                    annot.TextContent,
+                    isMultiline: true);
                 if (!string.IsNullOrWhiteSpace(updated))
                     _currentTab.UpdateAnnotationText(annot, updated);
                 return;
@@ -620,6 +666,99 @@ public partial class PdfViewportControl : UserControl
         }
 
         return bestDistSq <= 45 * 45 ? bestIndex : -1;
+    }
+    private static IReadOnlyList<PageCharInfo> FilterVisibleChars(
+        IReadOnlyList<PageCharInfo> chars,
+        PdfPageViewModel pageVm)
+    {
+        if (chars.Count == 0
+            || pageVm.PageImage is not BitmapSource bmp
+            || pageVm.WidthPoints <= 0
+            || pageVm.HeightPoints <= 0
+            || bmp.Format.BitsPerPixel != 32)
+        {
+            return chars;
+        }
+
+        try
+        {
+            int bw = bmp.PixelWidth;
+            int bh = bmp.PixelHeight;
+            int stride = bw * 4;
+            byte[] pixels = new byte[stride * bh];
+            bmp.CopyPixels(pixels, stride, 0);
+
+            double sx = bw / pageVm.WidthPoints;
+            double sy = bh / pageVm.HeightPoints;
+
+            bool HasInk(PdfRect b)
+            {
+                int x0 = Math.Clamp((int)Math.Floor(b.X * sx) - 1, 0, bw - 1);
+                int x1 = Math.Clamp((int)Math.Ceiling((b.X + b.Width) * sx) + 1, 0, bw - 1);
+                int y0 = Math.Clamp((int)Math.Floor(b.Y * sy) - 1, 0, bh - 1);
+                int y1 = Math.Clamp((int)Math.Ceiling((b.Y + b.Height) * sy) + 1, 0, bh - 1);
+
+                int minLum = 255;
+                int maxLum = 0;
+
+                for (int py = y0; py <= y1; py++)
+                {
+                    int rowOffset = py * stride;
+                    for (int px = x0; px <= x1; px++)
+                    {
+                        int idx = rowOffset + px * 4;
+                        byte a = pixels[idx + 3];
+                        int r = a < 180 ? 255 : pixels[idx + 2];
+                        int g = a < 180 ? 255 : pixels[idx + 1];
+                        int bl = a < 180 ? 255 : pixels[idx];
+                        int lum = (r * 299 + g * 587 + bl * 114) / 1000;
+
+                        if (lum < minLum) minLum = lum;
+                        if (lum > maxLum) maxLum = lum;
+                        if (maxLum - minLum >= 22)
+                            return true;
+                    }
+                }
+
+                return false;
+            }
+
+            var filtered = new List<PageCharInfo>(chars.Count);
+            bool lineHasVisible = false;
+
+            for (int i = 0; i < chars.Count; i++)
+            {
+                var c = chars[i];
+                if (c.Character == '\n')
+                {
+                    if (lineHasVisible)
+                    {
+                        filtered.Add(c);
+                        lineHasVisible = false;
+                    }
+                    continue;
+                }
+
+                if (char.IsWhiteSpace(c.Character))
+                {
+                    if (lineHasVisible && filtered.Count > 0 && filtered[^1].Character != ' ')
+                        filtered.Add(c);
+                    continue;
+                }
+
+                if (HasInk(c.Bounds))
+                {
+                    filtered.Add(c);
+                    lineHasVisible = true;
+                }
+            }
+
+            return filtered;
+        }
+        catch
+        {
+            return chars;
+        }
     }
 
     // =========================================================
@@ -1259,5 +1398,221 @@ public partial class PdfViewportControl : UserControl
         _resizingTextEdit = null;
         _resizeTextEditCanvas = null;
         e.Handled = true;
+    }
+    // =========================================================
+    // FLOATING MINI TOOLBAR KHI BÔI ĐEN VĂN BẢN
+    // =========================================================
+    private bool SelectWordAroundIndex(int pageIndex, IReadOnlyList<PageCharInfo> chars, int index)
+    {
+        if (_currentTab is null || index < 0 || index >= chars.Count) return false;
+        if (char.IsWhiteSpace(chars[index].Character)) return false;
+
+        static bool IsWordChar(char ch) => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-';
+
+        int from = index;
+        int to = index;
+
+        if (IsWordChar(chars[index].Character))
+        {
+            while (from > 0 && IsWordChar(chars[from - 1].Character)) from--;
+            while (to + 1 < chars.Count && IsWordChar(chars[to + 1].Character)) to++;
+        }
+
+        var rects = DocumentTabViewModel.MergeCharRectsByLine(chars, from, to);
+        if (rects.Count == 0) return false;
+
+        var sb = new StringBuilder(to - from + 1);
+        for (int i = from; i <= to; i++)
+            sb.Append(chars[i].Character);
+
+        _currentTab.ApplySelection(pageIndex, rects, sb.ToString());
+        return true;
+    }
+
+    private void ShowSelectionMiniToolbar(Canvas pageCanvas, int pageIndex)
+    {
+        if (_currentTab is null || pageIndex < 0 || pageIndex >= _currentTab.Pages.Count)
+        {
+            HideSelectionMiniToolbar();
+            return;
+        }
+
+        var quads = _currentTab.Pages[pageIndex].SelectionRects
+            .Select(r => new PdfRect(r.X, r.Y, r.Width, r.Height))
+            .Where(r => r.Width > 0 && r.Height > 0)
+            .ToList();
+
+        if (quads.Count == 0)
+        {
+            HideSelectionMiniToolbar();
+            return;
+        }
+
+        double minX = quads.Min(r => r.X);
+        double minY = quads.Min(r => r.Y);
+        double maxX = quads.Max(r => r.X + r.Width);
+        double maxY = quads.Max(r => r.Y + r.Height);
+
+        _miniToolbarPageCanvas = pageCanvas;
+        _miniToolbarPageIndex = pageIndex;
+        _miniToolbarSelectionQuads = quads;
+        _miniToolbarSelectionBounds = new PdfRect(minX, minY, maxX - minX, maxY - minY);
+
+        SelectionMiniToolbar.Visibility = Visibility.Visible;
+        SelectionMiniToolbar.Opacity = 1;
+        SelectionMiniToolbar.IsHitTestVisible = true;
+        UpdateSelectionMiniToolbarPosition();
+    }
+
+    private void HideSelectionMiniToolbar()
+    {
+        SelectionMiniToolbar.Visibility = Visibility.Collapsed;
+        _miniToolbarPageCanvas = null;
+        _miniToolbarPageIndex = -1;
+        _miniToolbarSelectionQuads.Clear();
+    }
+
+    private void UpdateSelectionMiniToolbarPosition()
+    {
+        if (SelectionMiniToolbar.Visibility != Visibility.Visible
+            || _miniToolbarPageCanvas is null
+            || !_miniToolbarPageCanvas.IsLoaded
+            || PresentationSource.FromVisual(_miniToolbarPageCanvas) is null
+            || PresentationSource.FromVisual(SelectionToolbarLayer) is null)
+        {
+            return;
+        }
+
+        double centerX = _miniToolbarSelectionBounds.X + _miniToolbarSelectionBounds.Width / 2.0;
+        Point topPt = _miniToolbarPageCanvas.TranslatePoint(new Point(centerX, _miniToolbarSelectionBounds.Y), SelectionToolbarLayer);
+        Point bottomPt = _miniToolbarPageCanvas.TranslatePoint(new Point(centerX, _miniToolbarSelectionBounds.Y + _miniToolbarSelectionBounds.Height), SelectionToolbarLayer);
+
+        double layerW = SelectionToolbarLayer.ActualWidth;
+        double layerH = SelectionToolbarLayer.ActualHeight;
+        if (layerW <= 0 || layerH <= 0) return;
+
+        // Ẩn tạm khi vùng chọn cuộn khuất khỏi khung nhìn, hiện lại ngay khi cuộn trở về
+        if (bottomPt.Y < 8 || topPt.Y > layerH - 8 || topPt.X < -40 || topPt.X > layerW + 40)
+        {
+            SelectionMiniToolbar.Opacity = 0;
+            SelectionMiniToolbar.IsHitTestVisible = false;
+            return;
+        }
+
+        SelectionMiniToolbar.Opacity = 1;
+        SelectionMiniToolbar.IsHitTestVisible = true;
+
+        SelectionMiniToolbar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double barW = SelectionMiniToolbar.ActualWidth > 0 ? SelectionMiniToolbar.ActualWidth : SelectionMiniToolbar.DesiredSize.Width;
+        double barH = SelectionMiniToolbar.ActualHeight > 0 ? SelectionMiniToolbar.ActualHeight : SelectionMiniToolbar.DesiredSize.Height;
+
+        const double gap = 10.0;
+        const double edgePad = 12.0;
+
+        double left = Math.Clamp(topPt.X - barW / 2.0, edgePad, Math.Max(edgePad, layerW - barW - edgePad));
+
+        double top = topPt.Y - barH - gap;
+        if (top < edgePad)
+            top = bottomPt.Y + gap;
+        top = Math.Clamp(top, edgePad, Math.Max(edgePad, layerH - barH - edgePad));
+
+        Canvas.SetLeft(SelectionMiniToolbar, Math.Round(left));
+        Canvas.SetTop(SelectionMiniToolbar, Math.Round(top));
+    }
+
+    private void MiniToolbarCopy_Click(object sender, RoutedEventArgs e)
+    {
+        _currentTab?.CopySelectedText();
+        HideSelectionMiniToolbar();
+    }
+
+    private void MiniToolbarHighlight_Click(object sender, RoutedEventArgs e) =>
+        ApplySelectionMarkupFromMiniToolbar(AnnotationType.Highlight, "#FACC15");
+
+    private void MiniToolbarUnderline_Click(object sender, RoutedEventArgs e) =>
+        ApplySelectionMarkupFromMiniToolbar(AnnotationType.Underline, "#16A34A");
+
+    private void ApplySelectionMarkupFromMiniToolbar(AnnotationType type, string colorHex)
+    {
+        if (_currentTab is null || _miniToolbarPageIndex < 0 || _miniToolbarSelectionQuads.Count == 0)
+            return;
+
+        var quads = _miniToolbarSelectionQuads.ToList();
+        double minX = quads.Min(r => r.X);
+        double minY = quads.Min(r => r.Y);
+        double maxX = quads.Max(r => r.X + r.Width);
+        double maxY = quads.Max(r => r.Y + r.Height);
+
+        _currentTab.AddAnnotation(new PdfAnnotationModel
+        {
+            PageIndex = _miniToolbarPageIndex,
+            Type = type,
+            Bounds = new PdfRect(minX, minY, maxX - minX, maxY - minY),
+            QuadRects = quads,
+            ColorHex = colorHex,
+            StrokeThickness = _currentTab.SelectedStrokeThickness
+        });
+
+        _currentTab.ClearSelection();
+        HideSelectionMiniToolbar();
+    }
+
+    private void MiniToolbarNote_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentTab is null || _miniToolbarPageIndex < 0 || _miniToolbarSelectionQuads.Count == 0)
+            return;
+
+        int pageIndex = _miniToolbarPageIndex;
+        var bounds = _miniToolbarSelectionBounds;
+        var pageVm = _currentTab.Pages[pageIndex];
+
+        HideSelectionMiniToolbar();
+
+        string? note = AppDialog.Prompt(
+            "Thêm ghi chú",
+            "Nhập nội dung ghi chú cho đoạn văn bản đã chọn (Ctrl+Enter để lưu):",
+            isMultiline: true);
+        if (string.IsNullOrWhiteSpace(note))
+            return;
+
+        double noteX = Math.Clamp(bounds.X + bounds.Width + 4, 4, Math.Max(4, pageVm.WidthPoints - 26));
+        double noteY = Math.Clamp(bounds.Y - 2, 4, Math.Max(4, pageVm.HeightPoints - 26));
+
+        _currentTab.AddAnnotation(new PdfAnnotationModel
+        {
+            PageIndex = pageIndex,
+            Type = AnnotationType.StickyNote,
+            Bounds = new PdfRect(noteX, noteY, 22, 22),
+            TextContent = note.Trim(),
+            ColorHex = "#F59E0B"
+        });
+
+        _currentTab.ClearSelection();
+    }
+
+    private void MiniToolbarRedact_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentTab is null || _miniToolbarPageIndex < 0 || _miniToolbarSelectionQuads.Count == 0)
+            return;
+
+        var pageVm = _currentTab.Pages[_miniToolbarPageIndex];
+        foreach (var q in _miniToolbarSelectionQuads)
+        {
+            double x = Math.Max(0, q.X - 1);
+            double y = Math.Max(0, q.Y - 1);
+            double w = Math.Min(pageVm.WidthPoints - x, q.Width + 2);
+            double h = Math.Min(pageVm.HeightPoints - y, q.Height + 2);
+
+            _currentTab.AddAnnotation(new PdfAnnotationModel
+            {
+                PageIndex = _miniToolbarPageIndex,
+                Type = AnnotationType.Redaction,
+                Bounds = new PdfRect(x, y, w, h),
+                ColorHex = "#DC2626"
+            });
+        }
+
+        _currentTab.ClearSelection();
+        HideSelectionMiniToolbar();
     }
 }
