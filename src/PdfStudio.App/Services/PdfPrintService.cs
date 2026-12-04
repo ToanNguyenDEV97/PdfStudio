@@ -7,6 +7,7 @@ using System.Windows.Shapes;
 using MahApps.Metro.IconPacks;
 using PdfStudio.App.ViewModels;
 using PdfStudio.Core.Models;
+using System.Windows.Media.Imaging;
 
 namespace PdfStudio.App.Services;
 
@@ -484,6 +485,8 @@ public static class PdfPrintService
 
     private static UIElement CreateTextEditVisual(TextEditItemViewModel edit)
     {
+        Brush cleanBg = NormalizeNearWhiteBrush(edit.BackgroundBrush);
+
         var canvas = new Canvas
         {
             Width = edit.Width,
@@ -494,7 +497,7 @@ public static class PdfPrintService
         {
             Width = edit.CoverWidth,
             Height = edit.CoverHeight,
-            Background = edit.BackgroundBrush
+            Background = cleanBg
         };
         Canvas.SetLeft(cover, edit.CoverOffsetX);
         Canvas.SetTop(cover, edit.CoverOffsetY);
@@ -504,7 +507,7 @@ public static class PdfPrintService
         {
             Width = edit.Width,
             Height = edit.Height,
-            Background = edit.BackgroundBrush
+            Background = cleanBg
         };
 
         textHost.Children.Add(new TextBlock
@@ -525,6 +528,72 @@ public static class PdfPrintService
 
         canvas.Children.Add(textHost);
         return canvas;
+    }
+
+    private static Brush NormalizeNearWhiteBrush(Brush brush)
+    {
+        if (brush is SolidColorBrush scb)
+        {
+            Color c = scb.Color;
+            int maxC = Math.Max(c.R, Math.Max(c.G, c.B));
+            int minC = Math.Min(c.R, Math.Min(c.G, c.B));
+            if (minC >= 228 && (maxC - minC) <= 14)
+                return Brushes.White;
+        }
+        return brush;
+    }
+    private static FrameworkElement FlattenVisualToOpaqueSheet(
+        FrameworkElement visual,
+        Size pageSize,
+        double targetDpi)
+    {
+        visual.Measure(pageSize);
+        visual.Arrange(new Rect(new Point(0, 0), pageSize));
+        visual.UpdateLayout();
+
+        double dpi = Math.Clamp(targetDpi, 150.0, 300.0);
+        double maxDip = Math.Max(pageSize.Width, pageSize.Height);
+        if (maxDip > 0 && (maxDip * dpi / 96.0) > 3200.0)
+            dpi = Math.Clamp(3200.0 * 96.0 / maxDip, 96.0, dpi);
+
+        int pixelW = Math.Max(1, (int)Math.Round(pageSize.Width * dpi / 96.0));
+        int pixelH = Math.Max(1, (int)Math.Round(pageSize.Height * dpi / 96.0));
+
+        var rtb = new RenderTargetBitmap(pixelW, pixelH, dpi, dpi, PixelFormats.Pbgra32);
+        rtb.Render(visual);
+
+        int stride = pixelW * 4;
+        byte[] pixels = new byte[stride * pixelH];
+        rtb.CopyPixels(pixels, stride, 0);
+
+        // Chuyển sang Bgr32 (không có kênh alpha) để driver in không cắt mảnh quanh vùng chữ sửa
+        var opaqueBitmap = BitmapSource.Create(
+            pixelW,
+            pixelH,
+            dpi,
+            dpi,
+            PixelFormats.Bgr32,
+            null,
+            pixels,
+            stride);
+        opaqueBitmap.Freeze();
+
+        var flatImage = new Image
+        {
+            Source = opaqueBitmap,
+            Width = pageSize.Width,
+            Height = pageSize.Height,
+            Stretch = Stretch.Fill,
+            SnapsToDevicePixels = true,
+            UseLayoutRounding = true
+        };
+        RenderOptions.SetBitmapScalingMode(flatImage, BitmapScalingMode.HighQuality);
+
+        flatImage.Measure(pageSize);
+        flatImage.Arrange(new Rect(new Point(0, 0), pageSize));
+        flatImage.UpdateLayout();
+
+        return flatImage;
     }
 
     private sealed class PdfDocumentPaginator : DocumentPaginator
@@ -570,11 +639,8 @@ public static class PdfPrintService
                 _printableRect,
                 _options.RenderDpi);
 
-            visual.Measure(_pageSize);
-            visual.Arrange(new Rect(new Point(0, 0), _pageSize));
-            visual.UpdateLayout();
-
-            return new DocumentPage(visual, _pageSize, _printableRect, new Rect(_pageSize));
+            FrameworkElement flatSheet = FlattenVisualToOpaqueSheet(visual, _pageSize, _options.RenderDpi);
+            return new DocumentPage(flatSheet, _pageSize, _printableRect, new Rect(_pageSize));
         }
     }
 }
