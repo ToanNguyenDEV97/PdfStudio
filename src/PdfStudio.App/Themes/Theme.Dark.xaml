@@ -1,0 +1,34 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Bảng màu nền & bề mặt (Dark Slate chuẩn Windows 11) -->
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#14171D" />
+    <SolidColorBrush x:Key="SurfaceWhiteBrush" Color="#1D222B" />
+    <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#242A35" />
+    <SolidColorBrush x:Key="ViewportBackgroundBrush" Color="#0E1116" />
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#161A22" />
+
+    <!-- Viền & trạng thái tương tác -->
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2F3746" />
+    <SolidColorBrush x:Key="HoverSubtleBrush" Color="#2A3240" />
+    <SolidColorBrush x:Key="ActiveSubtleBrush" Color="#343E4F" />
+    <SolidColorBrush x:Key="ModalOverlayBrush" Color="#88000000" />
+
+    <!-- Văn bản -->
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#CBD5E1" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#94A3B8" />
+
+    <!-- Màu nhấn thương hiệu -->
+    <SolidColorBrush x:Key="AccentCrimsonBrush" Color="#DC2626" />
+    <SolidColorBrush x:Key="AccentCrimsonHoverBrush" Color="#EF4444" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#3A1D22" />
+
+    <!-- Đồng bộ popup hệ thống WPF để ComboBox / Menu không bị chói trắng -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#1D222B" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#242A35" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#334155" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#F8FAFC" />
+</ResourceDictionary>

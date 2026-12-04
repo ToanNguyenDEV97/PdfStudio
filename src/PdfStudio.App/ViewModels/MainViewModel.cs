@@ -38,6 +38,11 @@ public partial class MainViewModel : ObservableObject
         RecentFiles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRecentFiles));
         foreach (var item in RecentFilesService.Load())
             RecentFiles.Add(item);
+
+        var savedAppearance = ThemeService.LoadSettings();
+        _isDarkMode = savedAppearance.IsDarkMode;
+        _paperTintMode = savedAppearance.PaperTintMode;
+        _pageLayoutMode = savedAppearance.PageLayoutMode;
     }
 
     [ObservableProperty]
@@ -83,6 +88,7 @@ public partial class MainViewModel : ObservableObject
     private bool? ShowDimmedDialog(Window dialog)
     {
         dialog.Owner = Application.Current.MainWindow;
+        dialog.SourceInitialized += (_, _) => ThemeService.ApplyWindowDarkChrome(dialog, IsDarkMode);
         IsModalOverlayVisible = true;
         try
         {
@@ -113,6 +119,118 @@ public partial class MainViewModel : ObservableObject
             IsBusy = false;
         }
     }
+    [ObservableProperty]
+    private bool _isDarkMode;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPaperOriginal))]
+    [NotifyPropertyChangedFor(nameof(IsPaperSepia))]
+    [NotifyPropertyChangedFor(nameof(IsPaperNight))]
+    [NotifyPropertyChangedFor(nameof(PaperSurfaceHex))]
+    private PaperTintMode _paperTintMode = PaperTintMode.Original;
+
+    public bool IsPaperOriginal => PaperTintMode == PaperTintMode.Original;
+    public bool IsPaperSepia => PaperTintMode == PaperTintMode.Sepia;
+    public bool IsPaperNight => PaperTintMode == PaperTintMode.Night;
+
+    public string PaperSurfaceHex => PaperTintMode switch
+    {
+        PaperTintMode.Sepia => "#F6ECD2",
+        PaperTintMode.Night => "#1E222B",
+        _ => "#FFFFFF"
+    };
+
+    partial void OnIsDarkModeChanged(bool value)
+    {
+        ThemeService.ApplyTheme(value);
+        SaveAppearanceSettings();
+    }
+
+    partial void OnPaperTintModeChanged(PaperTintMode value) => SaveAppearanceSettings();
+
+    private void SaveAppearanceSettings() =>
+        ThemeService.SaveSettings(new AppearanceSettings
+        {
+            IsDarkMode = IsDarkMode,
+            PaperTintMode = PaperTintMode,
+            PageLayoutMode = PageLayoutMode
+        });
+
+    [RelayCommand]
+    private void ToggleDarkMode() => IsDarkMode = !IsDarkMode;
+
+    [RelayCommand]
+    private void SetPaperTint(string? modeName)
+    {
+        if (Enum.TryParse<PaperTintMode>(modeName, out var mode))
+            PaperTintMode = mode;
+    }
+
+    private bool _wasLeftPaneVisibleBeforePresentation;
+    private bool _wasRightPaneVisibleBeforePresentation;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSinglePageLayout))]
+    [NotifyPropertyChangedFor(nameof(IsTwoPageLayout))]
+    [NotifyPropertyChangedFor(nameof(IsBookViewLayout))]
+    private PageLayoutMode _pageLayoutMode = PageLayoutMode.SinglePage;
+
+    public bool IsSinglePageLayout => PageLayoutMode == PageLayoutMode.SinglePage;
+    public bool IsTwoPageLayout => PageLayoutMode == PageLayoutMode.TwoPage;
+    public bool IsBookViewLayout => PageLayoutMode == PageLayoutMode.BookView;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChromeVisible))]
+    private bool _isPresentationMode;
+
+    public bool IsChromeVisible => !IsPresentationMode;
+
+    partial void OnPageLayoutModeChanged(PageLayoutMode value) => SaveAppearanceSettings();
+
+    partial void OnIsPresentationModeChanged(bool value)
+    {
+        if (value)
+        {
+            _wasLeftPaneVisibleBeforePresentation = IsLeftPaneVisible;
+            _wasRightPaneVisibleBeforePresentation = IsRightPaneVisible;
+            IsLeftPaneVisible = false;
+            IsRightPaneVisible = false;
+        }
+        else
+        {
+            IsLeftPaneVisible = _wasLeftPaneVisibleBeforePresentation;
+            IsRightPaneVisible = _wasRightPaneVisibleBeforePresentation;
+        }
+    }
+
+    [RelayCommand]
+    private void SetPageLayout(string? modeName)
+    {
+        if (Enum.TryParse<PageLayoutMode>(modeName, out var mode))
+            PageLayoutMode = mode;
+    }
+
+    [RelayCommand]
+    private void CyclePageLayout()
+    {
+        PageLayoutMode = PageLayoutMode switch
+        {
+            PageLayoutMode.SinglePage => PageLayoutMode.TwoPage,
+            PageLayoutMode.TwoPage => PageLayoutMode.BookView,
+            _ => PageLayoutMode.SinglePage
+        };
+    }
+
+    [RelayCommand]
+    private void TogglePresentationMode() => IsPresentationMode = !IsPresentationMode;
+
+    [RelayCommand]
+    private void ExitPresentationMode()
+    {
+        if (IsPresentationMode)
+            IsPresentationMode = false;
+    }
+
     public bool IsHandTool => ActiveTool == ViewerToolMode.Hand;
     public bool IsSelectTextTool => ActiveTool == ViewerToolMode.SelectText;
     public bool IsSelectObjectTool => ActiveTool == ViewerToolMode.SelectObject;
@@ -486,8 +604,34 @@ public partial class MainViewModel : ObservableObject
             IsBusy = false;
         }
     }
-    [RelayCommand] private void PreviousPage() => ActiveTab?.GoToPreviousPage();
-    [RelayCommand] private void NextPage() => ActiveTab?.GoToNextPage();
+    private int GetPageStepDelta(int direction)
+    {
+        if (ActiveTab is null || PageLayoutMode == PageLayoutMode.SinglePage)
+            return direction;
+
+        int current = ActiveTab.CurrentPage;
+        if (PageLayoutMode == PageLayoutMode.BookView)
+        {
+            if (direction > 0 && current == 1) return 1;
+            if (direction < 0 && current == 2) return -1;
+        }
+
+        return direction * 2;
+    }
+    [RelayCommand]
+    private void PreviousPage()
+    {
+        if (ActiveTab is null || ActiveTab.CurrentPage <= 1) return;
+        int target = Math.Max(1, ActiveTab.CurrentPage + GetPageStepDelta(-1));
+        ActiveTab.NavigateToPage(target - 1);
+    }
+    [RelayCommand]
+    private void NextPage()
+    {
+        if (ActiveTab is null || ActiveTab.CurrentPage >= ActiveTab.TotalPages) return;
+        int target = Math.Min(ActiveTab.TotalPages, ActiveTab.CurrentPage + GetPageStepDelta(+1));
+        ActiveTab.NavigateToPage(target - 1);
+    }
     [RelayCommand] private void FitWidth() => ActiveTab?.RequestFitWidth();
     [RelayCommand] private void FitPage() => ActiveTab?.RequestFitPage();
     [RelayCommand] private void ResetZoom() => ActiveTab?.ResetZoom();
@@ -671,8 +815,19 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand] private void ToggleItalic() => ActiveTab?.ToggleTextFormat(italic: true);
     [RelayCommand] private void ToggleUnderline() => ActiveTab?.ToggleTextFormat(underline: true);
     [RelayCommand] private void ToggleStrikethrough() => ActiveTab?.ToggleTextFormat(strikethrough: true);
-    [RelayCommand] private void Undo() => ActiveTab?.UndoManager.Undo();
-    [RelayCommand] private void Redo() => ActiveTab?.UndoManager.Redo();
+    [RelayCommand]
+    private async Task UndoAsync()
+    {
+        if (ActiveTab is not null)
+            await ActiveTab.UndoAsync();
+    }
+
+    [RelayCommand]
+    private async Task RedoAsync()
+    {
+        if (ActiveTab is not null)
+            await ActiveTab.RedoAsync();
+    }
     [RelayCommand]
     private void DeleteSelectedAnnotation()
     {

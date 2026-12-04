@@ -3,26 +3,28 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PdfStudio.App.Services;
+using PdfStudio.App.Views;
 using PdfStudio.Core;
 using PdfStudio.Core.Interfaces;
 using PdfStudio.Core.Models;
 using PdfStudio.Engines.MuPdf;
-using PdfStudio.App.Views;
 
 namespace PdfStudio.App.ViewModels;
+
 public enum ZoomFitMode
 {
     FitWidth,
     FitPage
 }
+
 public partial class DocumentTabViewModel : ObservableObject, IDisposable
 {
     private const int MaxCachedPages = 12;
+    private const int MaxFileUndoSnapshots = 8;
 
     private IPdfReaderEngine _readerEngine;
     private readonly LinkedList<int> _lruOrder = new();
@@ -40,6 +42,20 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     private double _currentDpiScale = 1.0;
     private int _activeSearchMatchIndex = -1;
     private bool _disposed;
+
+    // Lưu lịch sử nội dung chữ trước khi sửa (để Undo từng lần gõ)
+    private TextEditItemViewModel? _editingTextEditItem;
+    private string? _textEditContentBeforeEdit;
+
+    // Lưu bản sao PDF tạm trước mỗi lần "Lưu vào PDF" (để Ctrl+Z khôi phục được cả sau khi lưu)
+    private readonly string _snapshotFolder = Path.Combine(
+        Path.GetTempPath(),
+        "PdfStudio",
+        "Undo",
+        Guid.NewGuid().ToString("N"));
+    private readonly Stack<string> _fileUndoStack = new();
+    private readonly Stack<string> _fileRedoStack = new();
+
     public event Action<int>? ScrollToPageRequested;
     public event Action<ZoomFitMode>? FitModeRequested;
 
@@ -105,14 +121,15 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isStrikethroughSelected;
 
     public string TabDisplayName => IsDirty ? $"{FileName} *" : FileName;
-    public bool CanUndo => UndoManager.CanUndo;
-    public bool CanRedo => UndoManager.CanRedo;
+    public bool CanUndo => UndoManager.CanUndo || _fileUndoStack.Count > 0;
+    public bool CanRedo => UndoManager.CanRedo || _fileRedoStack.Count > 0;
 
     public DocumentTabViewModel(string filePath, string? password = null)
     {
         FilePath = filePath;
         FileName = Path.GetFileName(filePath);
         Password = password;
+
         if (Application.Current?.MainWindow is { } mainWindow)
         {
             double dpi = VisualTreeHelper.GetDpi(mainWindow).DpiScaleX;
@@ -138,6 +155,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             RefreshComments();
             NotifyTextEditStateChanged();
         };
+
         _ = LoadAttachmentsAsync();
         RefreshComments();
         _ = LoadExternalCommentsAsync();
@@ -192,6 +210,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         CurrentPage = pageIndex + 1;
         ScrollToPageRequested?.Invoke(pageIndex);
     }
+
     public async Task LoadBookmarksAsync()
     {
         if (_disposed) return;
@@ -214,6 +233,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(HasBookmarks));
     }
+
     public async Task LoadAttachmentsAsync()
     {
         if (_disposed) return;
@@ -239,6 +259,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
     public Task<byte[]?> ReadAttachmentBytesAsync(string keyName) =>
         Task.Run(() => _disposed ? null : _readerEngine.GetAttachmentBytes(keyName));
+
     public async Task LoadExternalCommentsAsync()
     {
         if (_disposed) return;
@@ -300,6 +321,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasPendingRedactions));
         OnPropertyChanged(nameof(PendingRedactionBannerText));
     }
+
     public void GoToPreviousPage()
     {
         if (CurrentPage > 1)
@@ -651,7 +673,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     }
 
     // =========================================================
-    // 4. IN ẤN & LƯU AN TOÀN KHÔNG KHÓA FILE
+    // 4. IN ẤN, LƯU AN TOÀN & UNDO XUYÊN LƯU FILE
     // =========================================================
     public void PrintDocument()
     {
@@ -664,9 +686,12 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         };
         dialog.ShowDialog();
     }
+
     public async Task ApplyInPlaceEditAsync(Action<string, string> editAction, int? pageToFocusAfterReload = null)
     {
         if (_disposed || string.IsNullOrEmpty(FilePath)) return;
+
+        PushFileUndoSnapshot();
 
         int targetPage = pageToFocusAfterReload ?? CurrentPage;
         string directory = Path.GetDirectoryName(FilePath) ?? Path.GetTempPath();
@@ -683,6 +708,8 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         ClearSearchHighlights();
         ClearSelection();
         SelectAnnotation(null);
+        _editingTextEditItem = null;
+        _textEditContentBeforeEdit = null;
 
         _readerEngine.Dispose();
 
@@ -740,8 +767,172 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
                     RefreshComments();
                     _ = LoadExternalCommentsAsync();
                 }
+
+                OnPropertyChanged(nameof(CanUndo));
+                OnPropertyChanged(nameof(CanRedo));
             }
         }
+    }
+
+    private void PushFileUndoSnapshot()
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(FilePath) || !File.Exists(FilePath)) return;
+            Directory.CreateDirectory(_snapshotFolder);
+
+            string snapPath = Path.Combine(_snapshotFolder, $"snap_{DateTime.UtcNow.Ticks}_{Guid.NewGuid():N}.pdf");
+            File.Copy(FilePath, snapPath, overwrite: true);
+            _fileUndoStack.Push(snapPath);
+
+            ClearSnapshotStack(_fileRedoStack);
+
+            if (_fileUndoStack.Count > MaxFileUndoSnapshots)
+            {
+                var kept = _fileUndoStack.Take(MaxFileUndoSnapshots).Reverse().ToList();
+                var dropped = _fileUndoStack.Skip(MaxFileUndoSnapshots).ToList();
+                _fileUndoStack.Clear();
+                foreach (var p in kept) _fileUndoStack.Push(p);
+                foreach (var p in dropped) TryDeleteFile(p);
+            }
+
+            OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(CanRedo));
+        }
+        catch { }
+    }
+
+    public async Task UndoAsync()
+    {
+        CommitActiveFreeTextEdit();
+        CommitActiveTextEdit();
+
+        if (UndoManager.CanUndo)
+        {
+            UndoManager.Undo();
+            return;
+        }
+
+        if (_fileUndoStack.Count == 0) return;
+
+        string prevSnapshot = _fileUndoStack.Pop();
+        await RestoreSnapshotAsync(prevSnapshot, pushCurrentTo: _fileRedoStack);
+    }
+
+    public async Task RedoAsync()
+    {
+        CommitActiveFreeTextEdit();
+        CommitActiveTextEdit();
+
+        if (UndoManager.CanRedo)
+        {
+            UndoManager.Redo();
+            return;
+        }
+
+        if (_fileRedoStack.Count == 0) return;
+
+        string nextSnapshot = _fileRedoStack.Pop();
+        await RestoreSnapshotAsync(nextSnapshot, pushCurrentTo: _fileUndoStack);
+    }
+
+    private async Task RestoreSnapshotAsync(string snapshotPath, Stack<string> pushCurrentTo)
+    {
+        if (_disposed || !File.Exists(snapshotPath) || string.IsNullOrEmpty(FilePath))
+            return;
+
+        int stayPage = CurrentPage;
+        Directory.CreateDirectory(_snapshotFolder);
+        string currentBackup = Path.Combine(_snapshotFolder, $"snap_{DateTime.UtcNow.Ticks}_{Guid.NewGuid():N}.pdf");
+
+        _renderCts?.Cancel();
+        _zoomDebounceCts?.Cancel();
+        _searchCts?.Cancel();
+        _renderingPages.Clear();
+        _renderingThumbnails.Clear();
+        _lruOrder.Clear();
+        _lruSet.Clear();
+        _pageCharsCache.Clear();
+        ClearSearchHighlights();
+        ClearSelection();
+        SelectAnnotation(null);
+        SelectedTextEdit = null;
+        _editingTextEditItem = null;
+        _textEditContentBeforeEdit = null;
+
+        _readerEngine.Dispose();
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (File.Exists(FilePath))
+                    File.Copy(FilePath, currentBackup, overwrite: true);
+
+                File.Copy(snapshotPath, FilePath, overwrite: true);
+            });
+
+            if (File.Exists(currentBackup))
+                pushCurrentTo.Push(currentBackup);
+
+            TryDeleteFile(snapshotPath);
+        }
+        finally
+        {
+            var (newEngine, pageMetas) = await Task.Run(() =>
+            {
+                var engine = new MuPdfReaderEngine(FilePath, Password);
+                var metas = engine.GetAllPageMetadata();
+                return (engine, metas);
+            });
+
+            if (_disposed)
+            {
+                newEngine.Dispose();
+            }
+            else
+            {
+                _readerEngine = newEngine;
+                TotalPages = _readerEngine.PageCount;
+
+                Pages.Clear();
+                foreach (var meta in pageMetas)
+                    Pages.Add(new PdfPageViewModel(meta, ZoomPercent));
+
+                LoadEditableAnnotations();
+                UndoManager.Clear();
+                IsDirty = false;
+                NotifyTextEditStateChanged();
+
+                int clampedPage = Math.Clamp(stayPage, 1, Math.Max(1, Pages.Count));
+                CurrentPage = clampedPage;
+                if (Pages.Count > 0)
+                {
+                    Pages[clampedPage - 1].IsSelected = true;
+                    ScrollToPageRequested?.Invoke(clampedPage - 1);
+                    _ = RequestVisiblePagesAsync(clampedPage - 1, clampedPage - 1, forceRerender: true);
+                    _ = RequestVisibleThumbnailsAsync(Math.Max(0, clampedPage - 3), Math.Min(Pages.Count - 1, clampedPage + 3));
+                    _ = LoadBookmarksAsync();
+                    _ = LoadAttachmentsAsync();
+                    RefreshComments();
+                    _ = LoadExternalCommentsAsync();
+                }
+
+                OnPropertyChanged(nameof(CanUndo));
+                OnPropertyChanged(nameof(CanRedo));
+            }
+        }
+    }
+
+    private static void ClearSnapshotStack(Stack<string> stack)
+    {
+        while (stack.Count > 0)
+            TryDeleteFile(stack.Pop());
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
     // =========================================================
@@ -749,6 +940,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
     // =========================================================
     public IReadOnlyList<PdfAnnotationModel> GetPendingAnnotations() =>
         Pages.SelectMany(p => p.Annotations).Select(a => a.Model).ToList();
+
     public List<RedactionArea> GetPendingRedactionAreas() =>
         Pages.SelectMany(p => p.Annotations)
             .Where(a => a.IsRedaction && !a.IsNewDraft)
@@ -826,6 +1018,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
                 IsStrikethroughSelected = item.IsTextStrikethrough;
             }
         }
+
         foreach (var c in FilteredComments)
             c.IsSelected = item is not null && ReferenceEquals(c.SourceAnnotation, item);
     }
@@ -991,6 +1184,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             execute: () => item.MoveTo(newX, newY),
             undo: () => item.MoveTo(oldX, oldY)));
     }
+
     private void LoadEditableAnnotations()
     {
         foreach (var model in _readerEngine.GetEditableAnnotations())
@@ -1049,6 +1243,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
                 }));
             return;
         }
+
         if (bold) IsBoldSelected = !IsBoldSelected;
         if (italic) IsItalicSelected = !IsItalicSelected;
         if (underline) IsUnderlineSelected = !IsUnderlineSelected;
@@ -1150,6 +1345,10 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
         Pages.Clear();
         _readerEngine.Dispose();
+
+        ClearSnapshotStack(_fileUndoStack);
+        ClearSnapshotStack(_fileRedoStack);
+        try { if (Directory.Exists(_snapshotFolder)) Directory.Delete(_snapshotFolder, true); } catch { }
     }
 
     private sealed class DelegateUndoAction(Action execute, Action undo) : IUndoableAction
@@ -1157,8 +1356,12 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         public void Execute() => execute();
         public void Undo() => undo();
     }
+
     public void SelectTextEdit(TextEditItemViewModel? item)
     {
+        if (!ReferenceEquals(SelectedTextEdit, item))
+            CommitActiveTextEdit();
+
         if (item is not null)
             SelectAnnotation(null);
 
@@ -1227,16 +1430,35 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
     public bool CommitActiveTextEdit()
     {
-        if (SelectedTextEdit is null || !SelectedTextEdit.IsEditing)
+        var item = _editingTextEditItem ?? SelectedTextEdit;
+        if (item is null || !item.IsEditing)
             return false;
 
-        SelectedTextEdit.IsEditing = false;
+        item.IsEditing = false;
+
+        string oldText = _textEditContentBeforeEdit ?? item.TextContent;
+        string newText = item.TextContent;
+        _editingTextEditItem = null;
+        _textEditContentBeforeEdit = null;
+
+        if (!string.Equals(oldText, newText, StringComparison.Ordinal))
+        {
+            UndoManager.Execute(new DelegateUndoAction(
+                execute: () => item.TextContent = newText,
+                undo: () => item.TextContent = oldText));
+        }
+
         return true;
     }
 
     public void BeginEditTextEdit(TextEditItemViewModel item)
     {
+        if (!ReferenceEquals(_editingTextEditItem, item))
+            CommitActiveTextEdit();
+
         SelectTextEdit(item);
+        _editingTextEditItem = item;
+        _textEditContentBeforeEdit = item.TextContent;
         item.IsEditing = true;
     }
 
@@ -1253,7 +1475,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         if (pageIndex < 0 || pageIndex >= Pages.Count) return null;
         var page = Pages[pageIndex];
 
-        // >>> Kiểm tra giao nhau (overlap) để không bao giờ tạo 2 khung đè lên cùng một vùng chữ
+        // Kiểm tra giao nhau (overlap) để không bao giờ tạo 2 khung đè lên cùng một vùng chữ
         var existing = page.TextEdits.FirstOrDefault(t =>
             RectsOverlap(t.OriginalBounds, originalBounds)
             || RectsOverlap(new PdfRect(t.X, t.Y, t.Width, t.Height), originalBounds));
@@ -1284,6 +1506,11 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             },
             undo: () =>
             {
+                if (ReferenceEquals(_editingTextEditItem, item))
+                {
+                    _editingTextEditItem = null;
+                    _textEditContentBeforeEdit = null;
+                }
                 if (SelectedTextEdit == item) SelectTextEdit(null);
                 page.TextEdits.Remove(item);
                 NotifyTextEditStateChanged();
@@ -1291,6 +1518,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
 
         return item;
     }
+
     private static bool RectsOverlap(PdfRect a, PdfRect b) =>
         a.X < b.X + b.Width
         && a.X + a.Width > b.X
@@ -1314,6 +1542,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             execute: () => item.ResizeTo(newW, newH),
             undo: () => item.ResizeTo(oldW, oldH)));
     }
+
     public void AlignSelectedTextEdit(string mode)
     {
         if (SelectedTextEdit is null) return;
@@ -1428,6 +1657,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         Pages.SelectMany(p => p.TextEdits)
             .Select(t => t.ToPatch())
             .ToList();
+
     public BitmapSource? RenderPageForPrint(int pageIndex, double dpi = 240.0)
     {
         if (pageIndex < 0 || pageIndex >= Pages.Count)
@@ -1436,12 +1666,10 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
         var page = Pages[pageIndex];
         double scale = dpi / 72.0;
 
-        // Giới hạn cạnh lớn nhất ~3400px để tránh tràn bộ nhớ với trang khổ rộng A0/CAD
         double maxPts = Math.Max(page.WidthPoints, page.HeightPoints);
         if (maxPts * scale > 3400.0 && maxPts > 0)
             scale = Math.Clamp(3400.0 / maxPts, 1.0, 6.0);
 
-        // Thay _readerEngine bằng tên biến IPdfReaderEngine thực tế trong DocumentTabViewModel nếu bạn đặt khác (ví dụ _engine)
         var rendered = _readerEngine.RenderPage(pageIndex, scale);
 
         var bmp = BitmapSource.Create(
@@ -1449,7 +1677,7 @@ public partial class DocumentTabViewModel : ObservableObject, IDisposable
             rendered.Height,
             96,
             96,
-            System.Windows.Media.PixelFormats.Bgra32,
+            PixelFormats.Bgra32,
             null,
             rendered.BgraPixels,
             rendered.Stride);

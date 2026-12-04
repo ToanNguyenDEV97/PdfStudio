@@ -1,4 +1,4 @@
-<Window x:Class="PdfStudio.App.Views.WatermarkDialog"
+﻿<Window x:Class="PdfStudio.App.Views.WatermarkDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
@@ -12,13 +12,13 @@
         WindowStartupLocation="CenterOwner"
         FontFamily="Segoe UI Variable, Segoe UI"
         FontSize="12.5"
-        Foreground="{StaticResource TextPrimaryBrush}">
+        Foreground="{DynamicResource TextPrimaryBrush}">
 
     <Window.Resources>
         <Style x:Key="SegmentTabRadioStyle" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Padding" Value="12,7" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -28,11 +28,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverSubtleBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-                                <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentCrimsonBrush}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -42,9 +42,9 @@
         </Style>
 
         <Style x:Key="PresetChipButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource AppBackgroundBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,3" />
             <Setter Property="Margin" Value="0,0,6,0" />
@@ -61,9 +61,9 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentCrimsonBrush}" />
-                                <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentCrimsonLightBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentCrimsonBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentCrimsonBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -85,7 +85,7 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource AccentCrimsonBrush}" />
+                                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource AccentCrimsonBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -94,9 +94,9 @@
         </Style>
 
         <Style x:Key="DialogSecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="14,7" />
             <Setter Property="Cursor" Value="Hand" />
@@ -111,7 +111,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverSubtleBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -121,8 +121,8 @@
     </Window.Resources>
 
     <Border Margin="12"
-            Background="{StaticResource SurfaceWhiteBrush}"
-            BorderBrush="{StaticResource BorderSubtleBrush}"
+            Background="{DynamicResource SurfaceWhiteBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
             BorderThickness="1"
             CornerRadius="12">
         <Border.Effect>
@@ -141,7 +141,7 @@
                   MouseLeftButtonDown="Header_MouseLeftButtonDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <iconPacks:PackIconMaterial Kind="ShieldCheck" Width="18" Height="18"
-                                                Foreground="{StaticResource AccentCrimsonBrush}"
+                                                Foreground="{DynamicResource AccentCrimsonBrush}"
                                                 Margin="0,0,9,0" VerticalAlignment="Center" />
                     <TextBlock Text="Đóng dấu tài liệu (Watermark &amp; Logo)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
@@ -167,7 +167,7 @@
                     <StackPanel>
                         <!-- Chọn loại dấu -->
                         <Border Padding="4" Margin="0,0,0,12"
-                                Background="{StaticResource AppBackgroundBrush}" CornerRadius="8">
+                                Background="{DynamicResource AppBackgroundBrush}" CornerRadius="8">
                             <UniformGrid Columns="2">
                                 <RadioButton x:Name="TextModeRadio" GroupName="WmMode" IsChecked="True"
                                              Style="{StaticResource SegmentTabRadioStyle}"
@@ -215,7 +215,7 @@
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Phông chữ" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                    <TextBlock Text="Phông chữ" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                     <ComboBox x:Name="FontComboBox" Height="28" SelectedIndex="0" SelectionChanged="AnyOption_Changed">
                                         <ComboBoxItem Content="Arial" />
                                         <ComboBoxItem Content="Times New Roman" />
@@ -227,7 +227,7 @@
 
                                 <StackPanel Grid.Column="2">
                                     <DockPanel Margin="0,0,0,4">
-                                        <TextBlock Text="Cỡ chữ" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBlock Text="Cỡ chữ" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         <TextBlock x:Name="FontSizeLabel" Text="54 pt" HorizontalAlignment="Right" FontWeight="SemiBold" />
                                     </DockPanel>
                                     <Slider x:Name="FontSizeSlider" Minimum="18" Maximum="120" Value="54"
@@ -237,7 +237,7 @@
                             </Grid>
 
                             <StackPanel x:Name="ColorSwatchesPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
-                                <TextBlock Text="Màu chữ:" Foreground="{StaticResource TextSecondaryBrush}"
+                                <TextBlock Text="Màu chữ:" Foreground="{DynamicResource TextSecondaryBrush}"
                                            VerticalAlignment="Center" Margin="0,0,10,0" />
                                 <RadioButton Tag="#B91C1C" Background="#B91C1C" IsChecked="True"
                                              Style="{StaticResource ColorSwatchRadioStyle}" Checked="ColorSwatch_Checked" ToolTip="Đỏ dấu" />
@@ -265,18 +265,18 @@
                             </DockPanel>
 
                             <TextBlock x:Name="SelectedImageNameText" Text="Chưa chọn tệp ảnh"
-                                       FontSize="11.5" Foreground="{StaticResource TextMutedBrush}"
+                                       FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"
                                        TextTrimming="CharacterEllipsis" Margin="0,0,0,10" />
 
                             <DockPanel Margin="0,0,0,4">
-                                <TextBlock Text="Kích thước ảnh (% chiều rộng trang)" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBlock Text="Kích thước ảnh (% chiều rộng trang)" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBlock x:Name="ImageScaleLabel" Text="35%" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </DockPanel>
                             <Slider x:Name="ImageScaleSlider" Minimum="15" Maximum="85" Value="35"
                                     ValueChanged="AnyOption_Changed" />
                         </StackPanel>
 
-                        <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="0,0,0,10" />
+                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,10" />
 
                         <!-- CÀI ĐẶT CHUNG -->
                         <Grid Margin="0,0,0,10">
@@ -288,7 +288,7 @@
 
                             <StackPanel Grid.Column="0">
                                 <DockPanel Margin="0,0,0,4">
-                                    <TextBlock Text="Độ mờ (Opacity)" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Độ mờ (Opacity)" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBlock x:Name="OpacityLabel" Text="25%" HorizontalAlignment="Right" FontWeight="SemiBold" />
                                 </DockPanel>
                                 <Slider x:Name="OpacitySlider" Minimum="5" Maximum="100" Value="25"
@@ -297,7 +297,7 @@
 
                             <StackPanel Grid.Column="2">
                                 <DockPanel Margin="0,0,0,4">
-                                    <TextBlock Text="Góc xoay" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Góc xoay" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBlock x:Name="RotationLabel" Text="45°" HorizontalAlignment="Right" FontWeight="SemiBold" />
                                 </DockPanel>
                                 <Slider x:Name="RotationSlider" Minimum="-90" Maximum="90" Value="45"
@@ -313,7 +313,7 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Vị trí trên trang" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <TextBlock Text="Vị trí trên trang" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                 <ComboBox x:Name="PositionComboBox" Height="28" SelectedIndex="0" SelectionChanged="AnyOption_Changed">
                                     <ComboBoxItem Content="Giữa trang" Tag="Center" />
                                     <ComboBoxItem Content="Góc trên trái" Tag="TopLeft" />
@@ -324,7 +324,7 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
-                                <TextBlock Text="Góc nhanh" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <TextBlock Text="Góc nhanh" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="0°" Tag="0" Style="{StaticResource PresetChipButtonStyle}" Click="PresetAngle_Click" />
                                     <Button Content="45°" Tag="45" Style="{StaticResource PresetChipButtonStyle}" Click="PresetAngle_Click" />
@@ -334,7 +334,7 @@
                         </Grid>
 
                         <!-- Phạm vi trang -->
-                        <TextBlock Text="Phạm vi trang áp dụng" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,5" />
+                        <TextBlock Text="Phạm vi trang áp dụng" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,5" />
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                             <RadioButton x:Name="AllPagesRadio" GroupName="PageScope" IsChecked="True"
                                          Content="Tất cả trang" VerticalAlignment="Center" Margin="0,0,14,0"
@@ -349,14 +349,14 @@
 
                         <CheckBox x:Name="BehindContentCheckBox"
                                   Content="Đặt chìm dưới nội dung chữ (không nên bật với file scan)"
-                                  Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" />
+                                  Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" />
                     </StackPanel>
                 </ScrollViewer>
 
                 <!-- CỘT PHẢI: KHUNG XEM TRƯỚC TRỰC TIẾP (A4) -->
                 <Border Grid.Column="2"
-                        Background="{StaticResource AppBackgroundBrush}"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        Background="{DynamicResource AppBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="1"
                         CornerRadius="10"
                         Padding="14">
@@ -368,7 +368,7 @@
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Text="Xem trước (khổ A4)" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                    HorizontalAlignment="Center" Margin="0,0,0,10" />
 
                         <Border Grid.Row="1"
@@ -430,7 +430,7 @@
 
                         <TextBlock Grid.Row="2" x:Name="PageCountHintText"
                                    Text="Áp dụng lên toàn bộ tài liệu"
-                                   FontSize="11" Foreground="{StaticResource TextMutedBrush}"
+                                   FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
                                    HorizontalAlignment="Center" Margin="0,10,0,0" />
                     </Grid>
                 </Border>
@@ -438,15 +438,15 @@
 
             <!-- Thanh nút dưới -->
             <Border Grid.Row="2" Padding="18,12"
-                    Background="{StaticResource AppBackgroundBrush}"
-                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                    Background="{DynamicResource AppBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="0,1,0,0"
                     CornerRadius="0,0,12,12">
                 <DockPanel>
                     <Button x:Name="RemoveWatermarkButton"
                             DockPanel.Dock="Left"
                             Style="{StaticResource DialogSecondaryButtonStyle}"
-                            Foreground="{StaticResource AccentCrimsonBrush}"
+                            Foreground="{DynamicResource AccentCrimsonBrush}"
                             BorderBrush="#FCA5A5"
                             Visibility="Collapsed"
                             Click="RemoveWatermarkButton_Click">

@@ -1,8 +1,8 @@
-<UserControl x:Class="PdfStudio.App.Controls.AttachmentSidebarControl"
+﻿<UserControl x:Class="PdfStudio.App.Controls.AttachmentSidebarControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
-             Background="{StaticResource SurfaceWhiteBrush}">
+             Background="{DynamicResource SurfaceWhiteBrush}">
 
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
@@ -12,7 +12,7 @@
         <!-- Thanh tiêu đề & nút thêm tệp -->
         <Border DockPanel.Dock="Top"
                 Padding="12,10,8,10"
-                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="0,0,0,1">
             <DockPanel>
                 <Button DockPanel.Dock="Right"
@@ -22,12 +22,12 @@
                         Command="{Binding AddAttachmentCommand}"
                         ToolTip="Đính kèm thêm tệp vào PDF">
                     <iconPacks:PackIconMaterial Kind="Plus" Width="15" Height="15"
-                                                Foreground="{StaticResource AccentCrimsonBrush}" />
+                                                Foreground="{DynamicResource AccentCrimsonBrush}" />
                 </Button>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <iconPacks:PackIconMaterial Kind="Paperclip" Width="15" Height="15"
-                                                Foreground="{StaticResource AccentCrimsonBrush}"
+                                                Foreground="{DynamicResource AccentCrimsonBrush}"
                                                 Margin="0,0,7,0" VerticalAlignment="Center" />
                     <TextBlock Text="Tệp đính kèm" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
                 </StackPanel>
@@ -44,8 +44,8 @@
                         <DataTemplate>
                             <Border Margin="0,0,0,6"
                                     Padding="8,7"
-                                    Background="{StaticResource AppBackgroundBrush}"
-                                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                                    Background="{DynamicResource AppBackgroundBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
                                     BorderThickness="1"
                                     CornerRadius="7"
                                     ToolTip="{Binding TooltipText}">
@@ -62,10 +62,10 @@
                                         </Grid.ColumnDefinitions>
 
                                         <Border Grid.Column="0" Width="28" Height="28" CornerRadius="6"
-                                                Background="{StaticResource AccentCrimsonLightBrush}"
+                                                Background="{DynamicResource AccentCrimsonLightBrush}"
                                                 Margin="0,0,8,0" VerticalAlignment="Center">
                                             <iconPacks:PackIconMaterial Kind="FileOutline" Width="15" Height="15"
-                                                                        Foreground="{StaticResource AccentCrimsonBrush}"
+                                                                        Foreground="{DynamicResource AccentCrimsonBrush}"
                                                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
 
@@ -75,7 +75,7 @@
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding SizeDisplay}"
                                                        FontSize="11"
-                                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </StackPanel>
                                     </Grid>
 
@@ -100,7 +100,7 @@
                                                 CommandParameter="{Binding}"
                                                 ToolTip="Xóa tệp đính kèm khỏi PDF">
                                             <iconPacks:PackIconMaterial Kind="TrashCanOutline" Width="13" Height="13"
-                                                                        Foreground="{StaticResource AccentCrimsonBrush}" />
+                                                                        Foreground="{DynamicResource AccentCrimsonBrush}" />
                                         </Button>
                                     </StackPanel>
                                 </Grid>
@@ -124,14 +124,14 @@
                 </StackPanel.Style>
 
                 <iconPacks:PackIconMaterial Kind="Paperclip" Width="28" Height="28"
-                                            Foreground="{StaticResource TextMutedBrush}"
+                                            Foreground="{DynamicResource TextMutedBrush}"
                                             HorizontalAlignment="Center" Margin="0,0,0,8" />
                 <TextBlock Text="Chưa có tệp đính kèm"
                            FontWeight="SemiBold" FontSize="12.5"
-                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            HorizontalAlignment="Center" TextAlignment="Center" />
                 <TextBlock Text="Nhấn nút bên dưới để nhúng Word, Excel, ảnh hoặc tài liệu phụ vào PDF."
-                           FontSize="11.5" Foreground="{StaticResource TextMutedBrush}"
+                           FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"
                            TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,12" />
                 <Button Content="Đính kèm tệp..."
                         Style="{StaticResource PrimaryCrimsonButtonStyle}"

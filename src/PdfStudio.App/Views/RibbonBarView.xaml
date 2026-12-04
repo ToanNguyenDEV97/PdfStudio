@@ -1,9 +1,9 @@
-<UserControl x:Class="PdfStudio.App.Views.RibbonBarView"
+﻿<UserControl x:Class="PdfStudio.App.Views.RibbonBarView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks">
 
-    <Grid Background="{StaticResource AppBackgroundBrush}">
+    <Grid Background="{DynamicResource AppBackgroundBrush}">
         <Button x:Name="FileMenuButton"
                 Content="Tập tin"
                 Width="74" Height="28"
@@ -17,28 +17,28 @@
                 <ContextMenu>
                     <MenuItem Header="Mở file PDF..." InputGestureText="Ctrl+O" Command="{Binding OpenFileCommand}">
                         <MenuItem.Icon>
-                            <iconPacks:PackIconMaterial Kind="FolderOpen" Width="15" Height="15" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <iconPacks:PackIconMaterial Kind="FolderOpen" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="Lưu tài liệu" InputGestureText="Ctrl+S" Command="{Binding SaveDocumentCommand}">
                         <MenuItem.Icon>
-                            <iconPacks:PackIconMaterial Kind="ContentSave" Width="15" Height="15" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <iconPacks:PackIconMaterial Kind="ContentSave" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="Lưu thành bản sao..." InputGestureText="Ctrl+Shift+S" Command="{Binding SaveCopyCommand}">
                         <MenuItem.Icon>
-                            <iconPacks:PackIconMaterial Kind="ContentSaveAll" Width="15" Height="15" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <iconPacks:PackIconMaterial Kind="ContentSaveAll" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="In tài liệu..." InputGestureText="Ctrl+P" Command="{Binding PrintDocumentCommand}">
                         <MenuItem.Icon>
-                            <iconPacks:PackIconMaterial Kind="Printer" Width="15" Height="15" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <iconPacks:PackIconMaterial Kind="Printer" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </MenuItem.Icon>
                     </MenuItem>
-                    <Separator Margin="6,4" Background="{StaticResource BorderSubtleBrush}" />
+                    <Separator Margin="6,4" Background="{DynamicResource BorderSubtleBrush}" />
                     <MenuItem Header="Thoát ứng dụng" InputGestureText="Alt+F4" Click="ExitMenuItem_Click">
                         <MenuItem.Icon>
-                            <iconPacks:PackIconMaterial Kind="Close" Width="15" Height="15" Foreground="{StaticResource AccentCrimsonBrush}" />
+                            <iconPacks:PackIconMaterial Kind="Close" Width="15" Height="15" Foreground="{DynamicResource AccentCrimsonBrush}" />
                         </MenuItem.Icon>
                     </MenuItem>
                 </ContextMenu>
@@ -82,7 +82,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Border Width="1" Height="42" Background="{StaticResource BorderSubtleBrush}" Margin="10,0" />
+                    <Border Width="1" Height="42" Background="{DynamicResource BorderSubtleBrush}" Margin="10,0" />
 
                     <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
                                   IsChecked="{Binding IsHighlightTool, Mode=OneWay}"
@@ -95,7 +95,7 @@
 
                     <Button Style="{StaticResource RibbonLargeButtonStyle}" Command="{Binding MergeFilesCommand}">
                         <StackPanel HorizontalAlignment="Center">
-                            <iconPacks:PackIconMaterial Kind="FileMultiple" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{StaticResource AccentCrimsonBrush}" />
+                            <iconPacks:PackIconMaterial Kind="FileMultiple" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{DynamicResource AccentCrimsonBrush}" />
                             <TextBlock Text="Gộp PDF" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -142,7 +142,7 @@
                         </StackPanel>
                     </ToggleButton>
 
-                    <Border Width="1" Height="42" Background="{StaticResource BorderSubtleBrush}" Margin="10,0" />
+                    <Border Width="1" Height="42" Background="{DynamicResource BorderSubtleBrush}" Margin="10,0" />
 
                     <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
                                   IsChecked="{Binding IsFreeTextTool, Mode=OneWay}"
@@ -192,7 +192,7 @@
                         </StackPanel>
                     </ToggleButton>
 
-                    <Border Width="1" Height="42" Background="{StaticResource BorderSubtleBrush}" Margin="10,0" />
+                    <Border Width="1" Height="42" Background="{DynamicResource BorderSubtleBrush}" Margin="10,0" />
 
                     <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="2,0">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
@@ -237,14 +237,14 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <Border Width="1" Height="42" Background="{StaticResource BorderSubtleBrush}" Margin="10,0" />
+                    <Border Width="1" Height="42" Background="{DynamicResource BorderSubtleBrush}" Margin="10,0" />
 
                     <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
                                 IsChecked="{Binding IsEditTextMode, Mode=TwoWay}"
                                 IsEnabled="{Binding HasActiveTab}"
                                 ToolTip="Nhấn trực tiếp vào dòng chữ gốc trên trang PDF để chỉnh sửa nội dung và định dạng">
                         <StackPanel HorizontalAlignment="Center">
-                            <iconPacks:PackIconMaterial Kind="Pencil" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{StaticResource AccentCrimsonBrush}" />
+                            <iconPacks:PackIconMaterial Kind="Pencil" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{DynamicResource AccentCrimsonBrush}" />
                             <TextBlock Text="Sửa văn bản" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
@@ -272,7 +272,7 @@
                             IsEnabled="{Binding HasActiveTab}"
                             ToolTip="Đóng dấu chữ mờ (Watermark) hoặc logo lên trang PDF">
                         <StackPanel HorizontalAlignment="Center">
-                            <iconPacks:PackIconMaterial Kind="ShieldCheck" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{StaticResource AccentCrimsonBrush}" />
+                            <iconPacks:PackIconMaterial Kind="ShieldCheck" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{DynamicResource AccentCrimsonBrush}" />
                             <TextBlock Text="Đóng dấu" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -326,11 +326,11 @@
                                   IsChecked="{Binding IsInkTool, Mode=OneWay}"
                                   Command="{Binding SetInkToolCommand}">
                         <StackPanel HorizontalAlignment="Center">
-                            <iconPacks:PackIconMaterial Kind="Pen" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{StaticResource AccentCrimsonBrush}" />
+                            <iconPacks:PackIconMaterial Kind="Pen" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{DynamicResource AccentCrimsonBrush}" />
                             <TextBlock Text="Vẽ tự do" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <Border Width="1" Height="42" Background="{StaticResource BorderSubtleBrush}" Margin="10,0" />
+                    <Border Width="1" Height="42" Background="{DynamicResource BorderSubtleBrush}" Margin="10,0" />
                     <Button Style="{StaticResource RibbonLargeButtonStyle}" Command="{Binding DeleteSelectedAnnotationCommand}">
                         <StackPanel HorizontalAlignment="Center">
                             <iconPacks:PackIconMaterial Kind="Delete" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#DC2626" />
@@ -396,7 +396,6 @@
                     </Button>
                 </StackPanel>
             </TabItem>
-
             <!-- Tab: Xem -->
             <TabItem Header="Xem">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -413,7 +412,7 @@
                         </StackPanel>
                     </ToggleButton>
 
-                    <Border Width="1" Height="42" Background="{StaticResource BorderSubtleBrush}" Margin="10,0" />
+                    <Border Width="1" Height="42" Background="{DynamicResource BorderSubtleBrush}" Margin="10,0" />
 
                     <Button Style="{StaticResource RibbonLargeButtonStyle}" Command="{Binding FitWidthCommand}" ToolTip="Vừa chiều rộng (Ctrl+2)">
                         <StackPanel HorizontalAlignment="Center">
@@ -433,6 +432,61 @@
                             <TextBlock Text="Tỷ lệ 100%" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
+
+                    <Border Width="1" Height="42" Background="{DynamicResource BorderSubtleBrush}" Margin="10,0" />
+
+                    <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                  IsChecked="{Binding IsSinglePageLayout, Mode=OneWay}"
+                                  Command="{Binding SetPageLayoutCommand}"
+                                  CommandParameter="SinglePage"
+                                  ToolTip="Hiển thị 1 trang theo chiều dọc">
+                        <StackPanel HorizontalAlignment="Center">
+                            <iconPacks:PackIconMaterial Kind="FileOutline" Width="21" Height="21" HorizontalAlignment="Center" />
+                            <TextBlock Text="1 trang" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                  IsChecked="{Binding IsTwoPageLayout, Mode=OneWay}"
+                                  Command="{Binding SetPageLayoutCommand}"
+                                  CommandParameter="TwoPage"
+                                  ToolTip="Hiển thị 2 trang song song (1-2, 3-4)">
+                        <StackPanel HorizontalAlignment="Center">
+                            <iconPacks:PackIconMaterial Kind="ViewColumn" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#2563EB" />
+                            <TextBlock Text="2 trang" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                  IsChecked="{Binding IsBookViewLayout, Mode=OneWay}"
+                                  Command="{Binding SetPageLayoutCommand}"
+                                  CommandParameter="BookView"
+                                  ToolTip="Hiển thị dạng sách (tách trang bìa 1 đứng riêng)">
+                        <StackPanel HorizontalAlignment="Center">
+                            <iconPacks:PackIconMaterial Kind="BookOpen" Width="21" Height="21" HorizontalAlignment="Center" Foreground="#D97706" />
+                            <TextBlock Text="Dạng sách" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <Button Style="{StaticResource RibbonLargeButtonStyle}"
+                            Command="{Binding TogglePresentationModeCommand}"
+                            ToolTip="Đọc tập trung / Trình chiếu toàn màn hình (F11)">
+                        <StackPanel HorizontalAlignment="Center">
+                            <iconPacks:PackIconMaterial Kind="Presentation" Width="21" Height="21" HorizontalAlignment="Center" Foreground="{DynamicResource AccentCrimsonBrush}" />
+                            <TextBlock Text="Trình chiếu" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Border Width="1" Height="42" Background="{DynamicResource BorderSubtleBrush}" Margin="10,0" />
+
+                    <ToggleButton Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                  IsChecked="{Binding IsDarkMode, Mode=TwoWay}"
+                                  ToolTip="Bật / tắt giao diện tối toàn ứng dụng">
+                        <StackPanel HorizontalAlignment="Center">
+                            <iconPacks:PackIconMaterial Kind="ThemeLightDark" Width="21" Height="21" HorizontalAlignment="Center" />
+                            <TextBlock Text="Chế độ tối" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
                 </StackPanel>
             </TabItem>
         </TabControl>

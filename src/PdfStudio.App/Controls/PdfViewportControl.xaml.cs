@@ -55,6 +55,7 @@ public partial class PdfViewportControl : UserControl
     private double _dragOrigY;
     private const double PageSpacing = 18.0;
     private const double TopPadding = 20.0;
+    private const double ColumnSpacing = 16.0;
 
     private DocumentTabViewModel? _currentTab;
 
@@ -135,11 +136,8 @@ public partial class PdfViewportControl : UserControl
         if (_currentTab is null || pageIndex < 0 || pageIndex >= _currentTab.Pages.Count)
             return;
 
-        double yOffset = TopPadding;
-        for (int i = 0; i < pageIndex; i++)
-            yOffset += _currentTab.Pages[i].DisplayHeight + PageSpacing;
-
-        MainScrollViewer.ScrollToVerticalOffset(yOffset);
+        double targetTop = pageIndex == 0 ? 0 : Math.Max(0, GetPageTopOffset(pageIndex) - 12.0);
+        MainScrollViewer.ScrollToVerticalOffset(targetTop);
     }
 
     private void OnFitModeRequested(ZoomFitMode mode)
@@ -156,8 +154,35 @@ public partial class PdfViewportControl : UserControl
         double availWidth = Math.Max(200, viewportW - 64);
         double availHeight = Math.Max(200, viewportH - 52);
 
-        double zoomW = (availWidth / (page.WidthPoints * PdfPageViewModel.DipPerPoint)) * 100.0;
-        double zoomH = (availHeight / (page.HeightPoints * PdfPageViewModel.DipPerPoint)) * 100.0;
+        var layoutMode = GetCurrentLayoutMode();
+        double refWidthPoints = page.WidthPoints;
+        double refHeightPoints = page.HeightPoints;
+        double extraGapDip = 0;
+
+        if (layoutMode != PageLayoutMode.SinglePage)
+        {
+            var row = PdfPageSpreadPanel.BuildRows(_currentTab.Pages.Count, layoutMode)
+                .FirstOrDefault(r => r.First == pageIndex || r.Second == pageIndex);
+
+            if (row.Second >= 0)
+            {
+                var p1 = _currentTab.Pages[row.First];
+                var p2 = _currentTab.Pages[row.Second];
+                refWidthPoints = p1.WidthPoints + p2.WidthPoints;
+                refHeightPoints = Math.Max(p1.HeightPoints, p2.HeightPoints);
+                extraGapDip = ColumnSpacing;
+            }
+            else if (layoutMode == PageLayoutMode.BookView && _currentTab.Pages.Count >= 3)
+            {
+                // Khi đứng ở trang bìa 1 của Dạng sách, vẫn lấy bề rộng cặp trang 2-3 để lật tiếp không bị tràn ngang
+                refWidthPoints = _currentTab.Pages[1].WidthPoints + _currentTab.Pages[2].WidthPoints;
+                extraGapDip = ColumnSpacing;
+            }
+        }
+
+        double usableWidth = Math.Max(200, availWidth - extraGapDip);
+        double zoomW = (usableWidth / (refWidthPoints * PdfPageViewModel.DipPerPoint)) * 100.0;
+        double zoomH = (availHeight / (refHeightPoints * PdfPageViewModel.DipPerPoint)) * 100.0;
 
         double targetZoom = mode == ZoomFitMode.FitWidth ? zoomW : Math.Min(zoomW, zoomH);
         _currentTab.ZoomPercent = Math.Clamp(Math.Round(targetZoom), 25, 400);
@@ -787,7 +812,7 @@ public partial class PdfViewportControl : UserControl
         }
     }
 
-    private void TriggerVisibleRender()
+   private void TriggerVisibleRender()
     {
         if (_currentTab is null || _currentTab.Pages.Count == 0) return;
 
@@ -795,30 +820,33 @@ public partial class PdfViewportControl : UserControl
         double viewBottom = viewTop + Math.Max(MainScrollViewer.ViewportHeight, 700);
         double viewCenter = (viewTop + viewBottom) / 2.0;
 
-        int firstVisible = -1;
+        var bounds = BuildPageVerticalBounds();
+        if (bounds.Count == 0) return;
+
+        int firstVisible = int.MaxValue;
         int lastVisible = -1;
         int centerPage = 0;
-        double currentY = TopPadding;
+        double bestCenterDist = double.MaxValue;
 
-        for (int i = 0; i < _currentTab.Pages.Count; i++)
+        foreach (var b in bounds)
         {
-            double pageHeight = _currentTab.Pages[i].DisplayHeight;
-            double pageTop = currentY;
-            double pageBottom = pageTop + pageHeight;
-
-            if (pageBottom >= viewTop && pageTop <= viewBottom)
+            if (b.Bottom >= viewTop && b.Top <= viewBottom)
             {
-                if (firstVisible == -1) firstVisible = i;
-                lastVisible = i;
+                if (b.PageIndex < firstVisible) firstVisible = b.PageIndex;
+                if (b.PageIndex > lastVisible) lastVisible = b.PageIndex;
             }
 
-            if (pageTop <= viewCenter && pageBottom >= viewCenter)
-                centerPage = i;
-
-            currentY = pageBottom + PageSpacing;
+            double rowMid = (b.Top + b.Bottom) / 2.0;
+            double dist = Math.Abs(rowMid - viewCenter);
+            // Dùng dấu < (không dùng <=) để khi 2 trang cùng 1 hàng có khoảng cách bằng nhau thì ưu tiên trang bên trái
+            if (dist < bestCenterDist)
+            {
+                bestCenterDist = dist;
+                centerPage = b.PageIndex;
+            }
         }
 
-        if (firstVisible == -1)
+        if (firstVisible == int.MaxValue || lastVisible < 0)
         {
             firstVisible = 0;
             lastVisible = 0;
@@ -937,7 +965,8 @@ public partial class PdfViewportControl : UserControl
         Point clickPt,
         PdfPageViewModel pageVm)
     {
-        var segments = new List<List<PageCharInfo>>();
+        // 1. Tách các dòng / cột độc lập
+        var rawSegments = new List<List<PageCharInfo>>();
         var current = new List<PageCharInfo>();
 
         for (int i = 0; i < chars.Count; i++)
@@ -947,7 +976,7 @@ public partial class PdfViewportControl : UserControl
             {
                 if (current.Count > 0)
                 {
-                    segments.Add(current);
+                    rawSegments.Add(current);
                     current = [];
                 }
                 continue;
@@ -960,7 +989,7 @@ public partial class PdfViewportControl : UserControl
                 double colBreak = Math.Max(22.0, Math.Max(c.FontSize, prev.FontSize) * 2.6);
                 if (gap > colBreak || gap < -Math.Max(12.0, prev.FontSize * 1.5))
                 {
-                    segments.Add(current);
+                    rawSegments.Add(current);
                     current = [];
                 }
             }
@@ -969,11 +998,12 @@ public partial class PdfViewportControl : UserControl
         }
 
         if (current.Count > 0)
-            segments.Add(current);
+            rawSegments.Add(current);
 
-        for (int s = segments.Count - 1; s >= 0; s--)
+        // Tính khung bao & thông số cơ bản cho từng dòng
+        var lineInfos = new List<(List<PageCharInfo> Chars, PdfRect Bounds, double FontSize, string FontName)>();
+        foreach (var seg in rawSegments)
         {
-            var seg = segments[s];
             var visible = seg.Where(c => c.Bounds.Width > 0 && c.Bounds.Height > 0).ToList();
             if (visible.Count == 0) continue;
 
@@ -982,41 +1012,98 @@ public partial class PdfViewportControl : UserControl
             double maxX = visible.Max(c => c.Bounds.X + c.Bounds.Width);
             double maxY = visible.Max(c => c.Bounds.Y + c.Bounds.Height);
 
-            if (clickPt.X >= minX - 4 && clickPt.X <= maxX + 4
-                && clickPt.Y >= minY - 2 && clickPt.Y <= maxY + 2)
+            var nonSpace = visible.Where(c => !char.IsWhiteSpace(c.Character)).ToList();
+            var sampleSet = nonSpace.Count > 0 ? nonSpace : visible;
+
+            double metaSize = sampleSet.Select(c => c.FontSize).OrderBy(sz => sz).ElementAt(sampleSet.Count / 2);
+            double visualHeight = sampleSet.Select(c => c.Bounds.Height).OrderBy(h => h).ElementAt(sampleSet.Count / 2);
+            // Nếu metadata FontSize nhỏ bất thường so với chiều cao thực tế trên trang -> dùng chiều cao thực tế
+            double effectiveSize = (metaSize < visualHeight * 0.82) ? visualHeight * 0.96 : metaSize;
+
+            string dominantFont = sampleSet
+                .GroupBy(c => c.FontName ?? string.Empty)
+                .OrderByDescending(g => g.Count())
+                .First().Key;
+
+            lineInfos.Add((seg, new PdfRect(minX, minY, Math.Max(10, maxX - minX), Math.Max(10, maxY - minY)), effectiveSize, dominantFont));
+        }
+
+        // 2. Tìm dòng bị bấm (duyệt ngược ưu tiên lớp mới nhất)
+        int hitIdx = -1;
+        for (int i = lineInfos.Count - 1; i >= 0; i--)
+        {
+            var b = lineInfos[i].Bounds;
+            if (clickPt.X >= b.X - 4 && clickPt.X <= b.X + b.Width + 4
+                && clickPt.Y >= b.Y - 2 && clickPt.Y <= b.Y + b.Height + 2)
             {
-                var segBounds = new PdfRect(minX, minY, Math.Max(10, maxX - minX), Math.Max(10, maxY - minY));
-                if (!HasVisibleInkAroundClick(pageVm, segBounds, clickPt))
-                    continue;
-
-                string rawText = string.Concat(seg.Select(c => c.Character)).Trim();
-                if (string.IsNullOrEmpty(rawText)) continue;
-
-                var nonSpace = visible.Where(c => !char.IsWhiteSpace(c.Character)).ToList();
-                var sampleSet = nonSpace.Count > 0 ? nonSpace : visible;
-
-                double fontSize = sampleSet
-                    .Select(c => c.FontSize)
-                    .OrderBy(sz => sz)
-                    .ElementAt(sampleSet.Count / 2);
-
-                string dominantRawFont = sampleSet
-                    .GroupBy(c => c.FontName ?? string.Empty)
-                    .OrderByDescending(g => g.Count())
-                    .First().Key;
-
-                var (mappedFont, isBold, isItalic) = MapPdfFontInfo(dominantRawFont);
-                return new DetectedTextSegment(
-                    segBounds,
-                    rawText,
-                    mappedFont,
-                    Math.Clamp(fontSize, 7, 72),
-                    isBold,
-                    isItalic);
+                if (HasVisibleInkAroundClick(pageVm, b, clickPt))
+                {
+                    hitIdx = i;
+                    break;
+                }
             }
         }
 
-        return null;
+        if (hitIdx < 0) return null;
+
+        // 3. Gom các dòng liền kề trên & dưới thuộc cùng đoạn văn
+        var anchor = lineInfos[hitIdx];
+        int startIdx = hitIdx;
+        int endIdx = hitIdx;
+
+        bool IsSameParagraph(
+            (List<PageCharInfo> Chars, PdfRect Bounds, double FontSize, string FontName) upper,
+            (List<PageCharInfo> Chars, PdfRect Bounds, double FontSize, string FontName) lower)
+        {
+            // Khác cỡ chữ quá 15% (ví dụ tiêu đề vs nội dung) -> tách đoạn
+            if (Math.Abs(upper.FontSize - lower.FontSize) > Math.Max(1.5, upper.FontSize * 0.15))
+                return false;
+
+            // Khoảng cách dọc giữa 2 dòng quá lớn (có dòng trống) -> tách đoạn
+            double vGap = lower.Bounds.Y - (upper.Bounds.Y + upper.Bounds.Height);
+            if (vGap < -upper.FontSize * 0.4 || vGap > upper.FontSize * 1.15)
+                return false;
+
+            // Phải có phần giao nhau theo chiều ngang (tránh gom nhầm 2 cột)
+            double overlapX = Math.Min(upper.Bounds.X + upper.Bounds.Width, lower.Bounds.X + lower.Bounds.Width)
+                            - Math.Max(upper.Bounds.X, lower.Bounds.X);
+            if (overlapX <= 0)
+                return false;
+
+            // Dòng dưới thụt đầu dòng rõ rệt so với dòng trên -> bắt đầu đoạn mới
+            if (lower.Bounds.X - upper.Bounds.X > upper.FontSize * 1.2)
+                return false;
+
+            return true;
+        }
+
+        while (startIdx > 0 && IsSameParagraph(lineInfos[startIdx - 1], lineInfos[startIdx]))
+            startIdx--;
+
+        while (endIdx + 1 < lineInfos.Count && IsSameParagraph(lineInfos[endIdx], lineInfos[endIdx + 1]))
+            endIdx++;
+
+        // 4. Gộp tọa độ và nội dung cả đoạn văn
+        var mergedLines = lineInfos.GetRange(startIdx, endIdx - startIdx + 1);
+        double paraMinX = mergedLines.Min(l => l.Bounds.X);
+        double paraMinY = mergedLines.Min(l => l.Bounds.Y);
+        double paraMaxX = mergedLines.Max(l => l.Bounds.X + l.Bounds.Width);
+        double paraMaxY = mergedLines.Max(l => l.Bounds.Y + l.Bounds.Height);
+
+        string mergedText = string.Join(
+            Environment.NewLine,
+            mergedLines.Select(l => string.Concat(l.Chars.Select(c => c.Character)).Trim()));
+
+        if (string.IsNullOrEmpty(mergedText)) return null;
+
+        var (mappedFont, isBold, isItalic) = MapPdfFontInfo(anchor.FontName);
+        return new DetectedTextSegment(
+            new PdfRect(paraMinX, paraMinY, Math.Max(10, paraMaxX - paraMinX), Math.Max(10, paraMaxY - paraMinY)),
+            mergedText,
+            mappedFont,
+            Math.Clamp(anchor.FontSize, 7, 72),
+            isBold,
+            isItalic);
     }
 
     // >>> [BƯỚC 4] Kiểm tra xem tại vị trí bấm có nét chữ hiển thị thực tế hay đã bị phủ trắng
@@ -1614,5 +1701,63 @@ public partial class PdfViewportControl : UserControl
 
         _currentTab.ClearSelection();
         HideSelectionMiniToolbar();
+    }
+    private PageLayoutMode GetCurrentLayoutMode()
+        => GetMainVm()?.PageLayoutMode ?? PageLayoutMode.SinglePage;
+
+    private List<(int PageIndex, double Top, double Bottom)> BuildPageVerticalBounds()
+    {
+        var bounds = new List<(int PageIndex, double Top, double Bottom)>();
+        if (_currentTab is null || _currentTab.Pages.Count == 0)
+            return bounds;
+
+        double y = TopPadding;
+
+        foreach (var (first, second) in PdfPageSpreadPanel.BuildRows(_currentTab.Pages.Count, GetCurrentLayoutMode()))
+        {
+            double h1 = _currentTab.Pages[first].DisplayHeight;
+            if (second >= 0)
+            {
+                double h2 = _currentTab.Pages[second].DisplayHeight;
+                double rowContentH = Math.Max(h1, h2);
+                bounds.Add((first, y, y + rowContentH));
+                bounds.Add((second, y, y + rowContentH));
+                y += rowContentH + PageSpacing;
+            }
+            else
+            {
+                bounds.Add((first, y, y + h1));
+                y += h1 + PageSpacing;
+            }
+        }
+
+        return bounds;
+    }
+
+    public double GetPageTopOffset(int pageIndex)
+    {
+        var bounds = BuildPageVerticalBounds();
+        foreach (var b in bounds)
+        {
+            if (b.PageIndex == pageIndex)
+                return b.Top;
+        }
+        return TopPadding;
+    }
+
+    public void RefreshAfterLayoutChange()
+    {
+        HideSelectionMiniToolbar();
+        int anchorPageIndex = _currentTab is not null
+            ? Math.Clamp(_currentTab.CurrentPage - 1, 0, Math.Max(0, _currentTab.Pages.Count - 1))
+            : 0;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            MainScrollViewer.UpdateLayout();
+            OnScrollToPageRequested(anchorPageIndex);
+            TriggerVisibleRender();
+            UpdateSelectionMiniToolbarPosition();
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 }

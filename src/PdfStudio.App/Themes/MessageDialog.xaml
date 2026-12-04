@@ -1,4 +1,4 @@
-<Window x:Class="PdfStudio.App.Views.MessageDialog"
+﻿<Window x:Class="PdfStudio.App.Views.MessageDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
@@ -10,12 +10,12 @@
         ShowInTaskbar="False"
         FontFamily="Segoe UI Variable, Segoe UI"
         FontSize="13"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <Grid Margin="18">
-        <Border Background="{StaticResource SurfaceWhiteBrush}"
-                BorderBrush="{StaticResource BorderSubtleBrush}"
+        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="1"
                 CornerRadius="12">
             <Border.Effect>
@@ -39,7 +39,7 @@
 
                     <TextBlock x:Name="TitleText"
                                FontSize="15" FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis" />
 
@@ -47,7 +47,7 @@
                             MinWidth="28" MinHeight="28" Padding="5"
                             Click="CancelButton_Click" ToolTip="Đóng (Esc)">
                         <iconPacks:PackIconMaterial Kind="Close" Width="13" Height="13"
-                                                    Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Button>
                 </Grid>
 
@@ -75,14 +75,14 @@
                                    TextWrapping="Wrap"
                                    LineHeight="20"
                                    VerticalAlignment="Center"
-                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                     </ScrollViewer>
                 </Grid>
 
                 <!-- Thanh nút hành động phía dưới -->
                 <Border Grid.Row="2"
-                        Background="{StaticResource SurfaceSubtleBrush}"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        Background="{DynamicResource SurfaceSubtleBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
                         CornerRadius="0,0,11,11"
                         Padding="20,12">

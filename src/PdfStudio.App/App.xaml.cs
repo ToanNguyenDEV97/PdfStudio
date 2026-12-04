@@ -14,6 +14,9 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        var appearance = PdfStudio.App.Services.ThemeService.LoadSettings();
+        PdfStudio.App.Services.ThemeService.ApplyTheme(appearance.IsDarkMode);
+        
         base.OnStartup(e);
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;

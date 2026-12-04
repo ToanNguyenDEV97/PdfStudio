@@ -1,4 +1,4 @@
-<Window x:Class="PdfStudio.App.Views.PrintPreviewDialog"
+﻿<Window x:Class="PdfStudio.App.Views.PrintPreviewDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
@@ -10,12 +10,12 @@
         ShowInTaskbar="False"
         FontFamily="Segoe UI Variable, Segoe UI"
         FontSize="13"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <Grid Margin="18">
-        <Border Background="{StaticResource SurfaceWhiteBrush}"
-                BorderBrush="{StaticResource BorderSubtleBrush}"
+        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="1"
                 CornerRadius="12"
                 ClipToBounds="True">
@@ -33,8 +33,8 @@
                 <!-- CỘT TRÁI: THIẾT LẬP IN ẤN                                 -->
                 <!-- ========================================================= -->
                 <Border Grid.Column="0"
-                        Background="{StaticResource SurfaceWhiteBrush}"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        Background="{DynamicResource SurfaceWhiteBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,1,0">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -52,17 +52,17 @@
                             </Grid.ColumnDefinitions>
 
                             <Border Width="36" Height="36" CornerRadius="9"
-                                    Background="{StaticResource AccentCrimsonLightBrush}"
+                                    Background="{DynamicResource AccentCrimsonLightBrush}"
                                     Margin="0,0,12,0">
                                 <iconPacks:PackIconMaterial Kind="Printer" Width="19" Height="19"
-                                                            Foreground="{StaticResource AccentCrimsonBrush}"
+                                                            Foreground="{DynamicResource AccentCrimsonBrush}"
                                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="In tài liệu" FontSize="15.5" FontWeight="SemiBold" />
                                 <TextBlock x:Name="FileNameText" FontSize="11.5"
-                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Grid>
@@ -72,16 +72,16 @@
                             <StackPanel>
                                 <!-- Máy in -->
                                 <TextBlock Text="Máy in đích" FontSize="12" FontWeight="Medium"
-                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="PrinterComboBox" Height="34"
                                           DisplayMemberPath="DisplayName"
                                           SelectionChanged="PrinterComboBox_SelectionChanged" />
                                 <TextBlock x:Name="PrinterStatusText" FontSize="11.5" Margin="2,4,0,14"
-                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
 
                                 <!-- Phạm vi trang -->
                                 <TextBlock Text="Trang cần in" FontSize="12" FontWeight="Medium"
-                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="PageRangeComboBox" Height="34" Margin="0,0,0,8"
                                           SelectionChanged="Settings_Changed">
                                     <ComboBoxItem Content="Tất cả trang" IsSelected="True" />
@@ -105,7 +105,7 @@
 
                                     <TextBlock Text="Số bản in" FontSize="12" FontWeight="Medium"
                                                VerticalAlignment="Center"
-                                               Foreground="{StaticResource TextSecondaryBrush}" />
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
 
                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                                         <Button Style="{StaticResource SecondaryOutlineButtonStyle}"
@@ -126,7 +126,7 @@
 
                                 <!-- Hướng giấy -->
                                 <TextBlock Text="Hướng giấy" FontSize="12" FontWeight="Medium"
-                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="OrientationComboBox" Height="34" Margin="0,0,0,14"
                                           SelectionChanged="Settings_Changed">
                                     <ComboBoxItem Content="Dọc (Portrait)" IsSelected="True" />
@@ -135,7 +135,7 @@
 
                                 <!-- Tỷ lệ in -->
                                 <TextBlock Text="Tỷ lệ trang" FontSize="12" FontWeight="Medium"
-                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="ScaleComboBox" Height="34" Margin="0,0,0,14"
                                           SelectionChanged="Settings_Changed">
                                     <ComboBoxItem Content="Vừa khổ giấy (Fit)" IsSelected="True" />
@@ -144,7 +144,7 @@
 
                                 <!-- Màu sắc -->
                                 <TextBlock Text="Màu sắc" FontSize="12" FontWeight="Medium"
-                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="ColorComboBox" Height="34" Margin="0,0,0,8"
                                           SelectionChanged="Settings_Changed">
                                     <ComboBoxItem Content="Màu (Color)" IsSelected="True" />
@@ -155,8 +155,8 @@
 
                         <!-- Tóm tắt & Nút hành động -->
                         <Border Grid.Row="2"
-                                Background="{StaticResource SurfaceSubtleBrush}"
-                                BorderBrush="{StaticResource BorderSubtleBrush}"
+                                Background="{DynamicResource SurfaceSubtleBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
                                 BorderThickness="0,1,0,0"
                                 Padding="20,14">
                             <Grid>
@@ -166,7 +166,7 @@
                                 </Grid.RowDefinitions>
 
                                 <TextBlock x:Name="PrintSummaryText" Grid.Row="0"
-                                           FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
                                            Margin="0,0,0,12" />
 
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
@@ -191,7 +191,7 @@
                 <!-- ========================================================= -->
                 <!-- CỘT PHẢI: BẢNG XEM TRƯỚC KHI IN (LIVE PREVIEW)            -->
                 <!-- ========================================================= -->
-                <Grid Grid.Column="1" Background="{StaticResource CanvasWorkspaceBrush}">
+                <Grid Grid.Column="1" Background="{DynamicResource CanvasWorkspaceBrush}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -209,14 +209,14 @@
                         <TextBlock x:Name="PreviewHeaderText"
                                    Text="Xem trước bản in"
                                    FontSize="12.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                    VerticalAlignment="Center" />
 
                         <Button Grid.Column="1" Style="{StaticResource FlatIconButtonStyle}"
                                 MinWidth="28" MinHeight="28" Padding="5"
                                 IsCancel="True" ToolTip="Đóng (Esc)">
                             <iconPacks:PackIconMaterial Kind="Close" Width="14" Height="14"
-                                                        Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Button>
                     </Grid>
 
@@ -254,8 +254,8 @@
                             HorizontalAlignment="Center"
                             Margin="0,4,0,18"
                             Padding="6,4"
-                            Background="{StaticResource SurfaceWhiteBrush}"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            Background="{DynamicResource SurfaceWhiteBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1"
                             CornerRadius="20">
                         <Border.Effect>

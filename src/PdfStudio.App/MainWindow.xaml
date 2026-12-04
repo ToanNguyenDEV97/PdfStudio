@@ -11,8 +11,8 @@
         WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI Variable, Segoe UI"
         FontSize="12.5"
-        Foreground="{StaticResource TextPrimaryBrush}"
-        Background="{StaticResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        Background="{DynamicResource AppBackgroundBrush}"
         AllowDrop="True"
         Drop="Window_Drop"
         StateChanged="Window_StateChanged"
@@ -44,10 +44,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverSubtleBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#E2E5EC" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ActiveSubtleBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -66,6 +66,7 @@
         <KeyBinding Modifiers="Control" Key="Z" Command="{Binding UndoCommand}" />
         <KeyBinding Modifiers="Control" Key="Y" Command="{Binding RedoCommand}" />
         <KeyBinding Key="Delete" Command="{Binding DeleteSelectedAnnotationCommand}" />
+        <KeyBinding Key="F11" Command="{Binding TogglePresentationModeCommand}" />
         <KeyBinding Modifiers="Control" Key="D0" Command="{Binding FitPageCommand}" />
         <KeyBinding Modifiers="Control" Key="NumPad0" Command="{Binding FitPageCommand}" />
         <KeyBinding Modifiers="Control" Key="D1" Command="{Binding ResetZoomCommand}" />
@@ -74,7 +75,7 @@
         <KeyBinding Modifiers="Control" Key="NumPad2" Command="{Binding FitWidthCommand}" />
     </Window.InputBindings>
 
-    <Border x:Name="RootBorder" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1">
+    <Border x:Name="RootBorder" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
         <Grid ClipToBounds="True">
             <DockPanel LastChildFill="True">
                 <DockPanel.Style>
@@ -90,8 +91,10 @@
                         </Style.Triggers>
                     </Style>
                 </DockPanel.Style>
+
                 <!-- THANH TIÊU ĐỀ + QUICK ACCESS -->
-                <Grid DockPanel.Dock="Top" Height="38" Background="{StaticResource AppBackgroundBrush}">
+                <Grid DockPanel.Dock="Top" Height="38" Background="{DynamicResource AppBackgroundBrush}"
+                      Visibility="{Binding IsChromeVisible, Converter={StaticResource BoolToVis}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -101,9 +104,9 @@
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
                                 WindowChrome.IsHitTestVisibleInChrome="True">
                         <Image Source="pack://application:,,,/Assets/app.ico"
-                            Width="22" Height="22"
-                            Margin="0,0,10,0"
-                            RenderOptions.BitmapScalingMode="HighQuality" />
+                               Width="22" Height="22"
+                               Margin="0,0,10,0"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
 
                         <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding OpenFileCommand}" ToolTip="Mở file (Ctrl+O)">
                             <iconPacks:PackIconMaterial Kind="FolderOpen" Width="15" Height="15" />
@@ -114,7 +117,7 @@
                         <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding PrintDocumentCommand}" ToolTip="In tài liệu (Ctrl+P)">
                             <iconPacks:PackIconMaterial Kind="Printer" Width="15" Height="15" />
                         </Button>
-                        <Border Width="1" Height="16" Background="{StaticResource BorderSubtleBrush}" Margin="6,0" />
+                        <Border Width="1" Height="16" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
                         <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding UndoCommand}" ToolTip="Hoàn tác (Ctrl+Z)">
                             <iconPacks:PackIconMaterial Kind="Undo" Width="15" Height="15" />
                         </Button>
@@ -124,8 +127,8 @@
                     </StackPanel>
 
                     <TextBlock Grid.Column="1" Text="{Binding WindowTitle}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource TextSecondaryBrush}" />
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
                         <Button Style="{StaticResource CaptionButtonStyle}" Click="MinimizeButton_Click" ToolTip="Thu nhỏ">
@@ -141,15 +144,17 @@
                 </Grid>
 
                 <!-- VÙNG 1: RIBBON -->
-                <views:RibbonBarView DockPanel.Dock="Top" />
-                
+                <views:RibbonBarView DockPanel.Dock="Top"
+                                     Visibility="{Binding IsChromeVisible, Converter={StaticResource BoolToVis}}" />
+
                 <!-- VÙNG 5: THANH TRẠNG THÁI -->
                 <Border DockPanel.Dock="Bottom"
                         Height="34"
-                        Background="{StaticResource SurfaceWhiteBrush}"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        Background="{DynamicResource SurfaceWhiteBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
-                        Padding="10,0">
+                        Padding="10,0"
+                        Visibility="{Binding IsChromeVisible, Converter={StaticResource BoolToVis}}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -164,23 +169,23 @@
                                 <iconPacks:PackIconMaterial Kind="ChevronLeft" Width="15" Height="15" />
                             </Button>
 
-                            <TextBlock Text="Trang" Foreground="{StaticResource TextSecondaryBrush}"
-                                    VerticalAlignment="Center" Margin="6,0,5,0" />
+                            <TextBlock Text="Trang" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" Margin="6,0,5,0" />
 
                             <TextBox x:Name="PageJumpTextBox"
-                                    Width="44" Height="24"
-                                    Padding="2,0"
-                                    TextAlignment="Center"
-                                    FontWeight="SemiBold"
-                                    IsEnabled="{Binding HasActiveTab}"
-                                    Text="{Binding ActiveTab.CurrentPage, Mode=OneWay, FallbackValue=0}"
-                                    GotKeyboardFocus="PageJumpTextBox_GotKeyboardFocus"
-                                    KeyDown="PageJumpTextBox_KeyDown"
-                                    LostFocus="PageJumpTextBox_LostFocus" />
+                                     Width="44" Height="24"
+                                     Padding="2,0"
+                                     TextAlignment="Center"
+                                     FontWeight="SemiBold"
+                                     IsEnabled="{Binding HasActiveTab}"
+                                     Text="{Binding ActiveTab.CurrentPage, Mode=OneWay, FallbackValue=0}"
+                                     GotKeyboardFocus="PageJumpTextBox_GotKeyboardFocus"
+                                     KeyDown="PageJumpTextBox_KeyDown"
+                                     LostFocus="PageJumpTextBox_LostFocus" />
 
-                            <TextBlock Text=" / " Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text=" / " Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding ActiveTab.TotalPages, FallbackValue=0}"
-                                    VerticalAlignment="Center" Margin="0,0,6,0" />
+                                       VerticalAlignment="Center" Margin="0,0,6,0" />
 
                             <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding NextPageCommand}"
                                     MinWidth="26" MinHeight="24" Padding="4" ToolTip="Trang sau">
@@ -188,8 +193,199 @@
                             </Button>
                         </StackPanel>
 
-                        <!-- Fit Width / Fit Page & Thanh trượt Zoom -->
+                        <!-- Bố cục trang, Trình chiếu, Màu giấy đọc, Dark Mode, Fit & Zoom -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Cụm chọn chế độ trang: 1 trang / 2 trang / Dạng sách -->
+                            <Border Background="{DynamicResource AppBackgroundBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="2"
+                                    Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton GroupName="PageLayoutGroup"
+                                                 IsChecked="{Binding IsSinglePageLayout, Mode=OneWay}"
+                                                 Command="{Binding SetPageLayoutCommand}"
+                                                 CommandParameter="SinglePage"
+                                                 ToolTip="Xem 1 trang liên tục"
+                                                 Cursor="Hand">
+                                        <RadioButton.Template>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Bd" CornerRadius="4" Padding="6,2" Background="Transparent">
+                                                    <iconPacks:PackIconMaterial Kind="FileOutline" Width="13" Height="13"
+                                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RadioButton.Template>
+                                    </RadioButton>
+
+                                    <RadioButton GroupName="PageLayoutGroup"
+                                                 IsChecked="{Binding IsTwoPageLayout, Mode=OneWay}"
+                                                 Command="{Binding SetPageLayoutCommand}"
+                                                 CommandParameter="TwoPage"
+                                                 ToolTip="Xem 2 trang song song (1-2, 3-4)"
+                                                 Cursor="Hand"
+                                                 Margin="2,0,0,0">
+                                        <RadioButton.Template>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Bd" CornerRadius="4" Padding="6,2" Background="Transparent">
+                                                    <iconPacks:PackIconMaterial Kind="ViewColumn" Width="13" Height="13"
+                                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RadioButton.Template>
+                                    </RadioButton>
+
+                                    <RadioButton GroupName="PageLayoutGroup"
+                                                 IsChecked="{Binding IsBookViewLayout, Mode=OneWay}"
+                                                 Command="{Binding SetPageLayoutCommand}"
+                                                 CommandParameter="BookView"
+                                                 ToolTip="Dạng sách (tách riêng trang bìa 1, sau đó 2-3, 4-5)"
+                                                 Cursor="Hand"
+                                                 Margin="2,0,0,0">
+                                        <RadioButton.Template>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Bd" CornerRadius="4" Padding="6,2" Background="Transparent">
+                                                    <iconPacks:PackIconMaterial Kind="BookOpen" Width="13" Height="13"
+                                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RadioButton.Template>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Nút vào chế độ Trình chiếu toàn màn hình (F11) -->
+                            <Button Style="{StaticResource FlatIconButtonStyle}"
+                                    Command="{Binding TogglePresentationModeCommand}"
+                                    MinWidth="28" MinHeight="24" Padding="5,3" Margin="0,0,8,0"
+                                    ToolTip="Trình chiếu / Đọc toàn màn hình (F11)">
+                                <iconPacks:PackIconMaterial Kind="Presentation" Width="15" Height="15" />
+                            </Button>
+
+                            <!-- Cụm 3 nút bộ lọc màu giấy đọc -->
+                            <Border Background="{DynamicResource AppBackgroundBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="2">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton GroupName="PaperTintGroup"
+                                                 IsChecked="{Binding IsPaperOriginal, Mode=OneWay}"
+                                                 Command="{Binding SetPaperTintCommand}"
+                                                 CommandParameter="Original"
+                                                 ToolTip="Màu giấy trắng gốc"
+                                                 Cursor="Hand">
+                                        <RadioButton.Template>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Bd" CornerRadius="4" Padding="6,2" Background="Transparent">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse Width="9" Height="9" Fill="#FFFFFF" Stroke="#94A3B8" StrokeThickness="1" Margin="0,0,4,0" />
+                                                        <TextBlock Text="Gốc" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RadioButton.Template>
+                                    </RadioButton>
+
+                                    <RadioButton GroupName="PaperTintGroup"
+                                                 IsChecked="{Binding IsPaperSepia, Mode=OneWay}"
+                                                 Command="{Binding SetPaperTintCommand}"
+                                                 CommandParameter="Sepia"
+                                                 ToolTip="Giấy vàng dịu (Sepia) — chống mỏi mắt"
+                                                 Cursor="Hand"
+                                                 Margin="2,0,0,0">
+                                        <RadioButton.Template>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Bd" CornerRadius="4" Padding="6,2" Background="Transparent">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse Width="9" Height="9" Fill="#F6ECD2" Stroke="#D4B475" StrokeThickness="1" Margin="0,0,4,0" />
+                                                        <TextBlock Text="Vàng dịu" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RadioButton.Template>
+                                    </RadioButton>
+
+                                    <RadioButton GroupName="PaperTintGroup"
+                                                 IsChecked="{Binding IsPaperNight, Mode=OneWay}"
+                                                 Command="{Binding SetPaperTintCommand}"
+                                                 CommandParameter="Night"
+                                                 ToolTip="Nền tối chữ sáng — đọc ban đêm"
+                                                 Cursor="Hand"
+                                                 Margin="2,0,0,0">
+                                        <RadioButton.Template>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Bd" CornerRadius="4" Padding="6,2" Background="Transparent">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse Width="9" Height="9" Fill="#1E222B" Stroke="#64748B" StrokeThickness="1" Margin="0,0,4,0" />
+                                                        <TextBlock Text="Ban đêm" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverSubtleBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RadioButton.Template>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Công tắc Sáng / Tối toàn ứng dụng -->
+                            <Button Style="{StaticResource FlatIconButtonStyle}"
+                                    Command="{Binding ToggleDarkModeCommand}"
+                                    MinWidth="28" MinHeight="24" Padding="5,3" Margin="6,0,0,0"
+                                    ToolTip="Chuyển giao diện Sáng / Tối">
+                                <iconPacks:PackIconMaterial Kind="ThemeLightDark" Width="15" Height="15" />
+                            </Button>
+
+                            <Border Width="1" Height="14" Background="{DynamicResource BorderSubtleBrush}" Margin="8,0" />
+
                             <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding FitWidthCommand}"
                                     MinWidth="28" MinHeight="24" Padding="4" ToolTip="Vừa chiều rộng (Ctrl+2)">
                                 <iconPacks:PackIconMaterial Kind="ArrowExpandHorizontal" Width="15" Height="15" />
@@ -199,7 +395,7 @@
                                 <iconPacks:PackIconMaterial Kind="Fullscreen" Width="15" Height="15" />
                             </Button>
 
-                            <Border Width="1" Height="14" Background="{StaticResource BorderSubtleBrush}" Margin="8,0" />
+                            <Border Width="1" Height="14" Background="{DynamicResource BorderSubtleBrush}" Margin="8,0" />
 
                             <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding ZoomOutCommand}"
                                     MinWidth="26" MinHeight="24" Padding="4" ToolTip="Thu nhỏ">
@@ -216,7 +412,7 @@
                                     MinWidth="48" MinHeight="24" Padding="4,2" Margin="2,0,0,0"
                                     ToolTip="Nhấn để đặt lại 100% (Ctrl+1)">
                                 <TextBlock Text="{Binding ActiveTab.ZoomPercent, StringFormat={}{0:0}%, FallbackValue=100%}"
-                                        FontWeight="SemiBold" />
+                                           FontWeight="SemiBold" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -224,305 +420,384 @@
 
                 <!-- KHU VỰC NỘI DUNG CHÍNH (TRÁI - GIỮA - PHẢI) -->
                 <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="46" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <!-- Thanh công cụ dọc ngoài cùng bên trái -->
-                <Border Grid.Column="0"
-                        Background="{StaticResource SurfaceWhiteBrush}"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
-                        BorderThickness="0,1,1,0">
-                    <StackPanel Margin="0,10">
-                        <!-- Nút Trang thu nhỏ -->
-                        <Button Margin="6,4" Width="34" Height="34"
-                                Command="{Binding ShowThumbnailsPaneCommand}"
-                                ToolTip="Trang thu nhỏ (Thumbnails)">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
-                                    <Style.Triggers>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
-                                                <Condition Binding="{Binding IsThumbnailsTabActive}" Value="True" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
-                                            <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
-                                        </MultiDataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <iconPacks:PackIconMaterial Kind="FileMultipleOutline" Width="18" Height="18" />
-                        </Button>
-
-                        <!-- Nút Mục lục (Bookmarks) -->
-                        <Button Margin="6,4" Width="34" Height="34"
-                                Command="{Binding ShowBookmarksPaneCommand}"
-                                ToolTip="Mục lục (Bookmarks)">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
-                                    <Style.Triggers>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
-                                                <Condition Binding="{Binding IsBookmarksTabActive}" Value="True" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
-                                            <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
-                                        </MultiDataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <iconPacks:PackIconMaterial Kind="BookmarkOutline" Width="18" Height="18" />
-                        </Button>
-                        <!-- Các nút tính năng dự kiến cho bản sau -->
-                        <Button Margin="6,4" Width="34" Height="34"
-                                Command="{Binding ShowCommentsPaneCommand}"
-                                ToolTip="Danh sách Bình luận (Comments)">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
-                                    <Style.Triggers>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
-                                                <Condition Binding="{Binding IsCommentsTabActive}" Value="True" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
-                                            <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
-                                        </MultiDataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <iconPacks:PackIconMaterial Kind="Comment" Width="18" Height="18" />
-                        </Button>
-                        <Button Margin="6,4" Width="34" Height="34"
-                                Command="{Binding ShowAttachmentsPaneCommand}"
-                                ToolTip="Tệp đính kèm (Attachments)">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
-                                    <Style.Triggers>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
-                                                <Condition Binding="{Binding IsAttachmentsTabActive}" Value="True" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter Property="Background" Value="{StaticResource AccentCrimsonLightBrush}" />
-                                            <Setter Property="Foreground" Value="{StaticResource AccentCrimsonBrush}" />
-                                        </MultiDataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <iconPacks:PackIconMaterial Kind="Paperclip" Width="18" Height="18" />
-                        </Button>
-                    </StackPanel>
-                </Border>
-
-                <!-- VÙNG 2: CỘT THUMBNAILS & MỤC LỤC -->
-                <Grid Grid.Column="1"
-                      Visibility="{Binding IsLeftPaneVisible, Converter={StaticResource BoolToVis}}">
-                    <views:ThumbnailSidebarView x:Name="ThumbnailSidebar"
-                                                Visibility="{Binding IsThumbnailsTabActive, Converter={StaticResource BoolToVis}}" />
-
-                    <Border Width="220"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                    <!-- Thanh công cụ dọc ngoài cùng bên trái -->
+                    <Border Grid.Column="0"
+                            Width="46"
+                            Background="{DynamicResource SurfaceWhiteBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="0,1,1,0"
-                            Visibility="{Binding IsBookmarksTabActive, Converter={StaticResource BoolToVis}}">
-                        <controls:BookmarkSidebarControl x:Name="BookmarkSidebar"
-                                                         DataContext="{Binding ActiveTab}" />
-                    </Border>
-                    <Border Width="250"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="0,1,1,0"
-                            Visibility="{Binding IsCommentsTabActive, Converter={StaticResource BoolToVis}}">
-                        <controls:CommentSidebarControl />
-                    </Border>
-                    <Border Width="240"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="0,1,1,0"
-                            Visibility="{Binding IsAttachmentsTabActive, Converter={StaticResource BoolToVis}}">
-                        <controls:AttachmentSidebarControl />
-                    </Border>
-                </Grid>
-
-                <!-- VÙNG 3: MULTI-TAB & VIEWPORT -->
-                <DockPanel Grid.Column="2" Background="{StaticResource CanvasWorkspaceBrush}">
-                    <Border DockPanel.Dock="Top" Background="{StaticResource AppBackgroundBrush}"
-                            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,1" Padding="8,0">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource FlatIconButtonStyle}"
-                                    Command="{Binding OpenFileCommand}" ToolTip="Mở thêm file PDF" Margin="4,4">
-                                <iconPacks:PackIconMaterial Kind="Plus" Width="15" Height="15" />
+                            Visibility="{Binding IsChromeVisible, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Margin="0,10">
+                            <!-- Nút Trang thu nhỏ -->
+                            <Button Margin="6,4" Width="34" Height="34"
+                                    Command="{Binding ShowThumbnailsPaneCommand}"
+                                    ToolTip="Trang thu nhỏ (Thumbnails)">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
+                                                    <Condition Binding="{Binding IsThumbnailsTabActive}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Background" Value="{DynamicResource AccentCrimsonLightBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentCrimsonBrush}" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <iconPacks:PackIconMaterial Kind="FileMultipleOutline" Width="18" Height="18" />
                             </Button>
 
-                            <TabControl ItemsSource="{Binding Tabs}"
-                                        SelectedItem="{Binding ActiveTab}"
-                                        ItemContainerStyle="{StaticResource DocumentTabItemStyle}"
-                                        Background="Transparent" BorderThickness="0" Padding="0">
-                                <TabControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <iconPacks:PackIconMaterial Kind="FileDocument" Width="15" Height="15"
-                                                                        Foreground="{StaticResource AccentCrimsonBrush}" Margin="0,0,7,0" />
-                                            <TextBlock Text="{Binding TabDisplayName}" MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            <Button Margin="8,0,0,0" MinWidth="20" MinHeight="20" Padding="3" Style="{StaticResource FlatIconButtonStyle}"
-                                                    Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}">
-                                                <iconPacks:PackIconMaterial Kind="Close" Width="10" Height="10" Foreground="{StaticResource TextSecondaryBrush}" />
-                                            </Button>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </TabControl.ItemTemplate>
-                                <TabControl.ContentTemplate>
-                                    <DataTemplate />
-                                </TabControl.ContentTemplate>
-                            </TabControl>
-                        </DockPanel>
+                            <!-- Nút Mục lục (Bookmarks) -->
+                            <Button Margin="6,4" Width="34" Height="34"
+                                    Command="{Binding ShowBookmarksPaneCommand}"
+                                    ToolTip="Mục lục (Bookmarks)">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
+                                                    <Condition Binding="{Binding IsBookmarksTabActive}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Background" Value="{DynamicResource AccentCrimsonLightBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentCrimsonBrush}" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <iconPacks:PackIconMaterial Kind="BookmarkOutline" Width="18" Height="18" />
+                            </Button>
+
+                            <Button Margin="6,4" Width="34" Height="34"
+                                    Command="{Binding ShowCommentsPaneCommand}"
+                                    ToolTip="Danh sách Bình luận (Comments)">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
+                                                    <Condition Binding="{Binding IsCommentsTabActive}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Background" Value="{DynamicResource AccentCrimsonLightBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentCrimsonBrush}" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <iconPacks:PackIconMaterial Kind="Comment" Width="18" Height="18" />
+                            </Button>
+
+                            <Button Margin="6,4" Width="34" Height="34"
+                                    Command="{Binding ShowAttachmentsPaneCommand}"
+                                    ToolTip="Tệp đính kèm (Attachments)">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FlatIconButtonStyle}">
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsLeftPaneVisible}" Value="True" />
+                                                    <Condition Binding="{Binding IsAttachmentsTabActive}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Background" Value="{DynamicResource AccentCrimsonLightBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentCrimsonBrush}" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <iconPacks:PackIconMaterial Kind="Paperclip" Width="18" Height="18" />
+                            </Button>
+                        </StackPanel>
                     </Border>
 
-                    <Grid>
-                        <controls:PdfViewportControl x:Name="ViewportControl"
-                                                     DataContext="{Binding ActiveTab}"
-                                                     Visibility="{Binding DataContext.HasActiveTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+                    <!-- VÙNG 2: CỘT THUMBNAILS & MỤC LỤC -->
+                    <Grid Grid.Column="1"
+                          Visibility="{Binding IsLeftPaneVisible, Converter={StaticResource BoolToVis}}">
+                        <views:ThumbnailSidebarView x:Name="ThumbnailSidebar"
+                                                    Visibility="{Binding IsThumbnailsTabActive, Converter={StaticResource BoolToVis}}" />
 
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasActiveTab}" Value="True">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-
-                            <Border Width="64" Height="64" CornerRadius="16" Background="White" Margin="0,0,0,14" HorizontalAlignment="Center">
-                                <Border.Effect>
-                                    <DropShadowEffect Color="#111827" Opacity="0.08" BlurRadius="16" ShadowDepth="3" />
-                                </Border.Effect>
-                                <iconPacks:PackIconMaterial Kind="FileDocument" Width="30" Height="30"
-                                                            Foreground="{StaticResource AccentCrimsonBrush}"
-                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-
-                            <TextBlock Text="Chưa có tài liệu PDF nào đang mở" FontSize="16" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" Margin="0,0,0,6" />
-                            <TextBlock Text="Kéo thả tệp .pdf vào cửa sổ này hoặc nhấn Ctrl+O để bắt đầu"
-                                       Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,18" />
-                            <Button Content="Mở tệp PDF..." Style="{StaticResource PrimaryCrimsonButtonStyle}"
-                                    Command="{Binding OpenFileCommand}" HorizontalAlignment="Center" Width="150" />
-
-                            <!-- Thẻ danh sách Tệp mở gần đây -->
-                            <Border Width="520"
-                                    Margin="0,24,0,0"
-                                    Background="{StaticResource SurfaceWhiteBrush}"
-                                    BorderBrush="{StaticResource BorderSubtleBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="12"
-                                    Visibility="{Binding HasRecentFiles, Converter={StaticResource BoolToVis}}">
-                                <Border.Effect>
-                                    <DropShadowEffect Color="#111827" Opacity="0.07" BlurRadius="16" ShadowDepth="3" />
-                                </Border.Effect>
-
-                                <StackPanel>
-                                    <Border Padding="16,11,12,11"
-                                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                                            BorderThickness="0,0,0,1">
-                                        <DockPanel>
-                                            <Button DockPanel.Dock="Right"
-                                                    Style="{StaticResource FlatIconButtonStyle}"
-                                                    MinHeight="24" Padding="8,3"
-                                                    Command="{Binding ClearRecentFilesCommand}"
-                                                    ToolTip="Xóa toàn bộ lịch sử mở tệp">
-                                                <TextBlock Text="Xóa tất cả" FontSize="11.5"
-                                                           Foreground="{StaticResource TextSecondaryBrush}" />
-                                            </Button>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <iconPacks:PackIconMaterial Kind="History" Width="15" Height="15"
-                                                                            Foreground="{StaticResource AccentCrimsonBrush}"
-                                                                            Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                <TextBlock Text="Tệp mở gần đây" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </Border>
-
-                                    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" Padding="6">
-                                        <ItemsControl ItemsSource="{Binding RecentFiles}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Grid Margin="0,1">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
-
-                                                        <Button Grid.Column="0"
-                                                                Style="{StaticResource RecentFileRowButtonStyle}"
-                                                                Command="{Binding DataContext.OpenRecentFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}"
-                                                                ToolTip="{Binding FilePath}">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-
-                                                                <Border Grid.Column="0" Width="32" Height="32" CornerRadius="7"
-                                                                        Background="{StaticResource AccentCrimsonLightBrush}"
-                                                                        Margin="0,0,10,0">
-                                                                    <iconPacks:PackIconMaterial Kind="FileDocument" Width="16" Height="16"
-                                                                                                Foreground="{StaticResource AccentCrimsonBrush}"
-                                                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                                </Border>
-
-                                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
-                                                                               TextTrimming="CharacterEllipsis" />
-                                                                    <TextBlock Text="{Binding DirectoryPath}" FontSize="11.5"
-                                                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                                                               TextTrimming="CharacterEllipsis" />
-                                                                </StackPanel>
-
-                                                                <TextBlock Grid.Column="2" Text="{Binding LastOpenedDisplay}"
-                                                                           FontSize="11" Foreground="{StaticResource TextMutedBrush}"
-                                                                           VerticalAlignment="Center" Margin="12,0,4,0" />
-                                                            </Grid>
-                                                        </Button>
-
-                                                        <Button Grid.Column="1"
-                                                                Style="{StaticResource FlatIconButtonStyle}"
-                                                                MinWidth="26" MinHeight="26" Padding="4" Margin="2,0,4,0"
-                                                                VerticalAlignment="Center"
-                                                                Command="{Binding DataContext.RemoveRecentFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}"
-                                                                ToolTip="Xóa khỏi danh sách">
-                                                            <iconPacks:PackIconMaterial Kind="Close" Width="12" Height="12"
-                                                                                        Foreground="{StaticResource TextMutedBrush}" />
-                                                        </Button>
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </ScrollViewer>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
+                        <Border Width="220"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="0,1,1,0"
+                                Visibility="{Binding IsBookmarksTabActive, Converter={StaticResource BoolToVis}}">
+                            <controls:BookmarkSidebarControl x:Name="BookmarkSidebar"
+                                                             DataContext="{Binding ActiveTab}" />
+                        </Border>
+                        <Border Width="250"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="0,1,1,0"
+                                Visibility="{Binding IsCommentsTabActive, Converter={StaticResource BoolToVis}}">
+                            <controls:CommentSidebarControl />
+                        </Border>
+                        <Border Width="240"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="0,1,1,0"
+                                Visibility="{Binding IsAttachmentsTabActive, Converter={StaticResource BoolToVis}}">
+                            <controls:AttachmentSidebarControl />
+                        </Border>
                     </Grid>
-                </DockPanel>
-                <!-- VÙNG 4: BẢNG THUỘC TÍNH -->
-                <views:PropertiesPanelView Grid.Column="3"
-                    Visibility="{Binding IsRightPaneVisible, Converter={StaticResource BoolToVis}}" />
-            </Grid>
+
+                    <!-- VÙNG 3: MULTI-TAB & VIEWPORT -->
+                    <DockPanel Grid.Column="2" Background="{DynamicResource CanvasWorkspaceBrush}">
+                        <Border DockPanel.Dock="Top" Background="{DynamicResource AppBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,1" Padding="8,0"
+                                Visibility="{Binding IsChromeVisible, Converter={StaticResource BoolToVis}}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource FlatIconButtonStyle}"
+                                        Command="{Binding OpenFileCommand}" ToolTip="Mở thêm file PDF" Margin="4,4">
+                                    <iconPacks:PackIconMaterial Kind="Plus" Width="15" Height="15" />
+                                </Button>
+
+                                <TabControl ItemsSource="{Binding Tabs}"
+                                            SelectedItem="{Binding ActiveTab}"
+                                            ItemContainerStyle="{StaticResource DocumentTabItemStyle}"
+                                            Background="Transparent" BorderThickness="0" Padding="0">
+                                    <TabControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <iconPacks:PackIconMaterial Kind="FileDocument" Width="15" Height="15"
+                                                                            Foreground="{DynamicResource AccentCrimsonBrush}" Margin="0,0,7,0" />
+                                                <TextBlock Text="{Binding TabDisplayName}" MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <Button Margin="8,0,0,0" MinWidth="20" MinHeight="20" Padding="3" Style="{StaticResource FlatIconButtonStyle}"
+                                                        Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <iconPacks:PackIconMaterial Kind="Close" Width="10" Height="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Button>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </TabControl.ItemTemplate>
+                                    <TabControl.ContentTemplate>
+                                        <DataTemplate />
+                                    </TabControl.ContentTemplate>
+                                </TabControl>
+                            </DockPanel>
+                        </Border>
+
+                        <Grid>
+                            <controls:PdfViewportControl x:Name="ViewportControl"
+                                                         DataContext="{Binding ActiveTab}"
+                                                         Visibility="{Binding DataContext.HasActiveTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasActiveTab}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+
+                                <Border Width="64" Height="64" CornerRadius="16"
+                                        Background="{DynamicResource SurfaceWhiteBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        Margin="0,0,0,14" HorizontalAlignment="Center">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#111827" Opacity="0.08" BlurRadius="16" ShadowDepth="3" />
+                                    </Border.Effect>
+                                    <iconPacks:PackIconMaterial Kind="FileDocument" Width="30" Height="30"
+                                                                Foreground="{DynamicResource AccentCrimsonBrush}"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Text="Chưa có tài liệu PDF nào đang mở" FontSize="16" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                <TextBlock Text="Kéo thả tệp .pdf vào cửa sổ này hoặc nhấn Ctrl+O để bắt đầu"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,18" />
+                                <Button Content="Mở tệp PDF..." Style="{StaticResource PrimaryCrimsonButtonStyle}"
+                                        Command="{Binding OpenFileCommand}" HorizontalAlignment="Center" Width="150" />
+
+                                <!-- Thẻ danh sách Tệp mở gần đây -->
+                                <Border Width="520"
+                                        Margin="0,24,0,0"
+                                        Background="{DynamicResource SurfaceWhiteBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Visibility="{Binding HasRecentFiles, Converter={StaticResource BoolToVis}}">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#111827" Opacity="0.07" BlurRadius="16" ShadowDepth="3" />
+                                    </Border.Effect>
+
+                                    <StackPanel>
+                                        <Border Padding="16,11,12,11"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="0,0,0,1">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right"
+                                                        Style="{StaticResource FlatIconButtonStyle}"
+                                                        MinHeight="24" Padding="8,3"
+                                                        Command="{Binding ClearRecentFilesCommand}"
+                                                        ToolTip="Xóa toàn bộ lịch sử mở tệp">
+                                                    <TextBlock Text="Xóa tất cả" FontSize="11.5"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Button>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <iconPacks:PackIconMaterial Kind="History" Width="15" Height="15"
+                                                                                Foreground="{DynamicResource AccentCrimsonBrush}"
+                                                                                Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="Tệp mở gần đây" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+
+                                        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" Padding="6">
+                                            <ItemsControl ItemsSource="{Binding RecentFiles}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,1">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <Button Grid.Column="0"
+                                                                    Style="{StaticResource RecentFileRowButtonStyle}"
+                                                                    Command="{Binding DataContext.OpenRecentFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    ToolTip="{Binding FilePath}">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+
+                                                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="7"
+                                                                            Background="{DynamicResource AccentCrimsonLightBrush}"
+                                                                            Margin="0,0,10,0">
+                                                                        <iconPacks:PackIconMaterial Kind="FileDocument" Width="16" Height="16"
+                                                                                                    Foreground="{DynamicResource AccentCrimsonBrush}"
+                                                                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                    </Border>
+
+                                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="{Binding DirectoryPath}" FontSize="11.5"
+                                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                    </StackPanel>
+
+                                                                    <TextBlock Grid.Column="2" Text="{Binding LastOpenedDisplay}"
+                                                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                                                               VerticalAlignment="Center" Margin="12,0,4,0" />
+                                                                </Grid>
+                                                            </Button>
+
+                                                            <Button Grid.Column="1"
+                                                                    Style="{StaticResource FlatIconButtonStyle}"
+                                                                    MinWidth="26" MinHeight="26" Padding="4" Margin="2,0,4,0"
+                                                                    VerticalAlignment="Center"
+                                                                    Command="{Binding DataContext.RemoveRecentFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    ToolTip="Xóa khỏi danh sách">
+                                                                <iconPacks:PackIconMaterial Kind="Close" Width="12" Height="12"
+                                                                                            Foreground="{DynamicResource TextMutedBrush}" />
+                                                            </Button>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </DockPanel>
+
+                    <!-- VÙNG 4: BẢNG THUỘC TÍNH -->
+                    <views:PropertiesPanelView Grid.Column="3"
+                        Visibility="{Binding IsRightPaneVisible, Converter={StaticResource BoolToVis}}" />
+                </Grid>
             </DockPanel>
+
+            <!-- THANH ĐIỀU KHIỂN NỔI KHI ĐANG TRÌNH CHIẾU (F11) -->
+            <Border HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,0,18"
+                    Padding="10,6"
+                    CornerRadius="12"
+                    Panel.ZIndex="950"
+                    Background="{DynamicResource SurfaceWhiteBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    Visibility="{Binding IsPresentationMode, Converter={StaticResource BoolToVis}}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Opacity" Value="0.28" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.98" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Border.Effect>
+                    <DropShadowEffect Color="#000000" Opacity="0.28" BlurRadius="18" ShadowDepth="4" />
+                </Border.Effect>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding PreviousPageCommand}"
+                            MinWidth="30" MinHeight="28" ToolTip="Trang trước (Mũi tên Trái / PageUp)">
+                        <iconPacks:PackIconMaterial Kind="ChevronLeft" Width="17" Height="17" />
+                    </Button>
+
+                    <TextBlock VerticalAlignment="Center" Margin="8,0" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}">
+                        <Run Text="{Binding ActiveTab.CurrentPage, Mode=OneWay, FallbackValue=0}" />
+                        <Run Text=" / " Foreground="{DynamicResource TextMutedBrush}" />
+                        <Run Text="{Binding ActiveTab.TotalPages, Mode=OneWay, FallbackValue=0}" />
+                    </TextBlock>
+
+                    <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding NextPageCommand}"
+                            MinWidth="30" MinHeight="28" ToolTip="Trang sau (Mũi tên Phải / Space / PageDown)">
+                        <iconPacks:PackIconMaterial Kind="ChevronRight" Width="17" Height="17" />
+                    </Button>
+
+                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtleBrush}" Margin="8,0" />
+
+                    <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding CyclePageLayoutCommand}"
+                            MinWidth="30" MinHeight="28" ToolTip="Đổi nhanh 1 trang / 2 trang / Dạng sách">
+                        <iconPacks:PackIconMaterial Kind="BookOpen" Width="16" Height="16" />
+                    </Button>
+
+                    <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding FitPageCommand}"
+                            MinWidth="30" MinHeight="28" ToolTip="Vừa trọn trang (Ctrl+0)">
+                        <iconPacks:PackIconMaterial Kind="Fullscreen" Width="16" Height="16" />
+                    </Button>
+
+                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtleBrush}" Margin="8,0" />
+
+                    <Button Style="{StaticResource FlatIconButtonStyle}" Command="{Binding ExitPresentationModeCommand}"
+                            Padding="8,4" ToolTip="Thoát chế độ trình chiếu (Esc hoặc F11)">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <iconPacks:PackIconMaterial Kind="FullscreenExit" Width="15" Height="15"
+                                                        Foreground="{DynamicResource AccentCrimsonBrush}" Margin="0,0,5,0" />
+                            <TextBlock Text="Thoát (Esc)" FontSize="11.5" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
             <!-- LỚP PHỦ LÀM TỐI NỀN KHI MỞ HỘP THOẠI -->
-            <Border Background="#590F172A"
+            <Border Background="{DynamicResource ModalOverlayBrush}"
                     Panel.ZIndex="990"
                     WindowChrome.IsHitTestVisibleInChrome="True"
                     Visibility="{Binding IsModalOverlayVisible, Converter={StaticResource BoolToVis}}" />
+
             <!-- LỚP PHỦ CHỜ (BUSY OVERLAY) -->
             <Grid Background="#660F172A"
                   Panel.ZIndex="999"
@@ -531,8 +806,8 @@
                 <Border MinWidth="260" MaxWidth="380"
                         Padding="24,20"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Background="{StaticResource SurfaceWhiteBrush}"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        Background="{DynamicResource SurfaceWhiteBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="1"
                         CornerRadius="12">
                     <Border.Effect>
@@ -542,7 +817,7 @@
                     <StackPanel>
                         <TextBlock Text="{Binding BusyMessage}"
                                    FontSize="13.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    HorizontalAlignment="Center"
                                    TextAlignment="Center"
                                    TextWrapping="Wrap"
@@ -550,18 +825,18 @@
 
                         <ProgressBar Height="5"
                                      IsIndeterminate="True"
-                                     Foreground="{StaticResource AccentCrimsonBrush}"
-                                     Background="{StaticResource AppBackgroundBrush}"
+                                     Foreground="{DynamicResource AccentCrimsonBrush}"
+                                     Background="{DynamicResource AppBackgroundBrush}"
                                      BorderThickness="0" />
 
                         <TextBlock Text="Vui lòng chờ trong giây lát..."
                                    FontSize="11.5"
-                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                    HorizontalAlignment="Center"
                                    Margin="0,10,0,0" />
                     </StackPanel>
                 </Border>
-            </Grid>        
+            </Grid>
         </Grid>
     </Border>
 </Window>

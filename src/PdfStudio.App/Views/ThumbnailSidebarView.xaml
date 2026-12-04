@@ -1,19 +1,19 @@
-<UserControl x:Class="PdfStudio.App.Views.ThumbnailSidebarView"
+﻿<UserControl x:Class="PdfStudio.App.Views.ThumbnailSidebarView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks">
 
     <Border Width="196"
-            Background="{StaticResource SurfaceSubtleBrush}"
-            BorderBrush="{StaticResource BorderSubtleBrush}"
+            Background="{DynamicResource SurfaceSubtleBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
             BorderThickness="0,1,1,0">
         <DockPanel>
             <Border DockPanel.Dock="Top" Padding="12,10"
-                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource FlatIconButtonStyle}"
                             Command="{Binding ToggleLeftPaneCommand}" MinWidth="24" MinHeight="24" Padding="4">
-                        <iconPacks:PackIconMaterial Kind="Close" Width="12" Height="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <iconPacks:PackIconMaterial Kind="Close" Width="12" Height="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Button>
                     <TextBlock Text="Trang thu nhỏ" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
@@ -38,10 +38,10 @@
                                         </Border.Effect>
                                         <Border.Style>
                                             <Style TargetType="Border">
-                                                <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter Property="BorderBrush" Value="{StaticResource AccentCrimsonBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentCrimsonBrush}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -54,7 +54,7 @@
                                         </Grid>
                                     </Border>
                                     <TextBlock Text="{Binding Label}" Margin="0,6,0,0" FontSize="11.5"
-                                               HorizontalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                               HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 </StackPanel>
                             </Button>
                         </DataTemplate>
